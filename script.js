@@ -20,6 +20,8 @@
   const cellMeter = document.getElementById("cell-meter");
   const objectiveText = document.getElementById("objective-text");
   const toast = document.getElementById("toast");
+  const interactPrompt = document.getElementById("interact-prompt");
+  const interactLabel = document.getElementById("interact-label");
   const pauseIndicator = document.getElementById("pause-indicator");
   const width = canvas.width;
   const height = canvas.height;
@@ -42,6 +44,7 @@
     [[330, 42], [330, 165], [365, 200]],
     [[615, 400], [615, 435], [590, 458]]
   ];
+  const stationLocations = [[350, 185], [575, 445], [810, 185]];
   const keys = new Set();
   const player = { x: 94, y: 300, radius: 12, speed: 205, health: 3, invulnerable: 0 };
   let levelIndex = 0;
@@ -49,6 +52,7 @@
   let score = 0;
   let state = "menu";
   let levelCells = [];
+  let stations = [];
   let hazards = [];
   let previousTime = 0;
   let elapsed = 0;
@@ -64,6 +68,7 @@
   function setupLevel() {
     const level = levels[levelIndex];
     levelCells = level.cells.map(([x, y], index) => ({ x, y, phase: index * 1.8, collected: false }));
+    stations = stationLocations.map(([x, y], index) => ({ x, y, index, activated: false }));
     hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
     collected = 0;
     player.x = 94;
@@ -73,13 +78,20 @@
   }
 
   function updateHud() {
+    const activeStations = stations.filter((station) => station.activated).length;
     levelValue.innerHTML = `${String(levelIndex + 1).padStart(2, "0")} <span>/ 03</span>`;
     healthValue.textContent = `${"♥ ".repeat(Math.max(0, player.health))}`.trim() || "—";
     healthValue.classList.toggle("low", player.health === 1);
     scoreValue.textContent = String(score).padStart(4, "0");
     cellMeter.setAttribute("aria-label", `${collected} of 3 charge cells collected`);
     cellMeter.querySelectorAll(".meter-cell").forEach((cell, index) => cell.classList.toggle("filled", index < collected));
-    objectiveText.textContent = collected === 3 ? "REACH THE ASTROLABE GATE" : `COLLECT ${3 - collected} CHARGE CELL${3 - collected === 1 ? "" : "S"}`;
+    if (activeStations < stations.length) {
+      objectiveText.textContent = `SYNC CONTROL STATIONS ${activeStations} / ${stations.length}`;
+    } else if (collected < 3) {
+      objectiveText.textContent = `COLLECT ${3 - collected} CHARGE CELL${3 - collected === 1 ? "" : "S"}`;
+    } else {
+      objectiveText.textContent = "REACH THE ASTROLABE GATE";
+    }
   }
 
   function showToast(message) {
@@ -301,7 +313,7 @@
   }
 
   function drawGate() {
-    const active = collected === 3;
+    const active = collected === 3 && stations.every((station) => station.activated);
     const pulse = .5 + Math.sin(elapsed * 3) * .5;
     ctx.save();
     ctx.translate(876, 300);
@@ -341,6 +353,37 @@
     ctx.fillStyle = "#eafff8";
     ctx.fillRect(-2, -4, 4, 8);
     ctx.restore();
+  }
+
+  function drawStation(station) {
+    const pulse = .5 + Math.sin(elapsed * 3 + station.index) * .5;
+    const active = station.activated;
+    ctx.save();
+    ctx.translate(station.x, station.y);
+    ctx.shadowColor = active ? "#63dfcd" : "#c99b65";
+    ctx.shadowBlur = active ? 12 + pulse * 8 : 5;
+    ctx.fillStyle = active ? "rgba(80, 203, 185, .2)" : "rgba(191, 142, 84, .12)";
+    ctx.strokeStyle = active ? `rgba(108, 227, 208, ${.55 + pulse * .35})` : "rgba(211, 165, 104, .55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#132b35";
+    ctx.strokeStyle = active ? "rgba(124, 245, 220, .8)" : "rgba(192, 177, 139, .62)";
+    roundRect(-13, -10, 26, 20, 3);
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = active ? "#94f8df" : "#b5c5b7";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.moveTo(0, -7); ctx.lineTo(0, 7); ctx.stroke();
+    ctx.fillStyle = active ? "#88f5d6" : "#e4bd7d";
+    ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = active ? "rgba(152, 242, 219, .82)" : "rgba(194, 187, 157, .72)";
+    ctx.font = "7px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`CTRL-0${station.index + 1}`, station.x, station.y + 32);
+    ctx.textAlign = "left";
   }
 
   function drawHazard(hazard) {
@@ -396,6 +439,7 @@
     drawPlasma();
     blockers.forEach(drawEquipment);
     drawGate();
+    stations.forEach(drawStation);
     levelCells.forEach(drawCell);
     hazards.forEach(drawHazard);
     drawPlayer();
@@ -417,13 +461,47 @@
     if (!blockers.some((rect) => circleHitsRect(player.x, nextY, player.radius, rect))) player.y = nextY;
   }
 
+  function nearbyStation() {
+    let closest = null;
+    let closestDistance = 52;
+    stations.forEach((station) => {
+      if (station.activated) return;
+      const distance = Math.hypot(player.x - station.x, player.y - station.y);
+      if (distance < closestDistance) {
+        closest = station;
+        closestDistance = distance;
+      }
+    });
+    return closest;
+  }
+
+  function updateInteractionPrompt() {
+    const station = state === "running" ? nearbyStation() : null;
+    interactPrompt.hidden = !station;
+    if (station) interactLabel.textContent = `SYNC CONTROL STATION 0${station.index + 1}`;
+  }
+
+  function interactWithStation() {
+    if (state !== "running") return;
+    const station = nearbyStation();
+    if (!station) return;
+    station.activated = true;
+    score += 150;
+    updateHud();
+    showToast(`CONTROL STATION 0${station.index + 1} // SYNCED +150`);
+    updateInteractionPrompt();
+  }
+
   function update(delta) {
     elapsed += delta;
     if (toastTimer > 0) {
       toastTimer -= delta;
       if (toastTimer <= 0) toast.classList.remove("visible");
     }
-    if (state !== "running") return;
+    if (state !== "running") {
+      updateInteractionPrompt();
+      return;
+    }
 
     let horizontal = Number(keys.has("ArrowRight") || keys.has("d")) - Number(keys.has("ArrowLeft") || keys.has("a"));
     let vertical = Number(keys.has("ArrowDown") || keys.has("s")) - Number(keys.has("ArrowUp") || keys.has("w"));
@@ -462,7 +540,7 @@
       }
     });
 
-    if (collected === 3 && Math.hypot(player.x - 876, player.y - 300) < 39) {
+    if (collected === 3 && stations.every((station) => station.activated) && Math.hypot(player.x - 876, player.y - 300) < 39) {
       score += 250;
       if (levelIndex === levels.length - 1) {
         updateHud();
@@ -473,6 +551,7 @@
         showToast(`SECTOR 0${levelIndex + 1} // ${levels[levelIndex].name}`);
       }
     }
+    updateInteractionPrompt();
   }
 
   function frame(time) {
@@ -499,6 +578,10 @@
   window.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
+    if (key === "e" && !event.repeat) {
+      interactWithStation();
+      return;
+    }
     if (key === "r") {
       if (["running", "paused", "gameover", "complete"].includes(state)) startRun(0);
       return;

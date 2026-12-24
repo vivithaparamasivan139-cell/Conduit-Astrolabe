@@ -66,6 +66,7 @@
 
             <div class="menu-section instructions-panel" id="instructions-panel" hidden>
               <div class="instruction-row"><kbd>W A S D</kbd><span>or arrow keys to navigate</span></div>
+              <div class="instruction-row"><kbd>E</kbd><span>activate a nearby control station</span></div>
               <div class="instruction-row"><span class="instruction-gem">◇</span><span>Collect all 3 charge cells</span></div>
               <div class="instruction-row"><span class="instruction-gem">◎</span><span>Reach the astrolabe gate</span></div>
               <div class="instruction-row"><span class="instruction-warning">!</span><span>Avoid roaming plasma arcs</span></div>
@@ -87,12 +88,13 @@
           </div>
         </div>
         <div class="toast" id="toast" aria-live="polite"></div>
+        <div class="interact-prompt" id="interact-prompt" hidden><kbd>E</kbd><span id="interact-label">ACTIVATE CONTROL STATION</span></div>
         <div class="pause-indicator" id="pause-indicator" hidden>PAUSED <span>·</span> PRESS ESC TO RESUME</div>
       </div>
 
       <footer class="game-footer">
         <div class="objective"><span class="objective-dot"></span><span id="objective-text">COLLECT 3 CHARGE CELLS</span></div>
-        <div class="footer-controls"><kbd>ESC</kbd> PAUSE <span class="footer-divider">/</span> <kbd>R</kbd> RESTART</div>
+        <div class="footer-controls"><kbd>E</kbd> INTERACT <span class="footer-divider">/</span> <kbd>ESC</kbd> PAUSE <span class="footer-divider">/</span> <kbd>R</kbd> RESTART</div>
       </footer>
     </section>
 

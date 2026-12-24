@@ -223,6 +223,25 @@ button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
 .pause-indicator { top: auto; bottom: 20px; color: #e0c58c; border-color: rgba(224, 197, 140, .3); opacity: 1; transform: translateX(-50%); }
 .pause-indicator span { padding: 0 5px; color: #77868b; }
+.interact-prompt {
+  position: absolute;
+  z-index: 2;
+  bottom: 22px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 11px;
+  border: 1px solid rgba(102, 228, 209, .42);
+  color: #d3efea;
+  background: rgba(5, 17, 24, .9);
+  box-shadow: 0 0 22px rgba(80, 222, 201, .12);
+  font: 9px var(--mono);
+  letter-spacing: .08em;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.interact-prompt kbd { border-color: #5bbcae; color: #a4ffea; font-size: 10px; }
 
 .game-footer {
   min-height: 48px;
@@ -269,7 +288,8 @@ kbd { padding: 3px 5px; border: 1px solid #33454e; border-radius: 2px; color: #b
   .instruction-row { gap: 7px; font-size: 8px; }
   .instruction-row kbd, .instruction-gem, .instruction-warning { width: 48px; min-width: 48px; }
   .screen-hint { margin-top: 10px; font-size: 7px; }
-  .game-footer { min-height: 42px; padding: 0 10px; font-size: 7px; letter-spacing: .04em; }
+  .game-footer { min-height: 42px; padding: 0 7px; font-size: 6px; letter-spacing: .02em; }
+  .footer-controls { gap: 4px; }
   kbd { font-size: 7px; }
   .bottomline { font-size: 7px; }
 }

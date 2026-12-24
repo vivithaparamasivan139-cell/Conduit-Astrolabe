@@ -227,6 +227,12 @@ button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 .end-options .menu-play { grid-column: auto; }
 .victory-score { display: flex; align-items: center; justify-content: space-between; margin: 3px 0 11px; padding: 10px 12px; border: 1px solid rgba(112, 231, 211, .25); color: #85a3a6; background: rgba(14, 33, 40, .78); font: 8px var(--mono); letter-spacing: .1em; }
 .victory-score strong { color: #a4ffdf; font: 19px var(--mono); }
+.level-rating { margin: 2px 0 12px; padding: 10px 12px; border: 1px solid rgba(112, 231, 211, .24); background: rgba(14, 33, 40, .78); }
+.rating-heading { display: flex; align-items: center; justify-content: space-between; color: #85a3a6; font: 8px var(--mono); letter-spacing: .1em; }
+.rating-heading strong { color: #a4ffdf; font: 15px var(--mono); }
+.rating-stars { margin: 4px 0; color: #f3d48b; font-size: 24px; letter-spacing: .18em; text-shadow: 0 0 11px rgba(243, 212, 139, .35); }
+.rating-breakdown { color: #92aaa9; font: 7px/1.6 var(--mono); }
+.rating-ledger { margin-top: 6px; color: #e7c984; font: 8px var(--mono); letter-spacing: .04em; }
 .victory-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .victory-actions .menu-play { grid-column: auto; min-height: 38px; text-align: center; }
 .victory-actions .menu-play span { position: static; margin-left: 7px; }

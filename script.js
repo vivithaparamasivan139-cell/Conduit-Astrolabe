@@ -42,6 +42,11 @@
   const victoryOptions = document.getElementById("victory-options");
   const victoryScoreValue = document.getElementById("victory-score-value");
   const continueButton = document.getElementById("continue-button");
+  const levelRating = document.getElementById("level-rating");
+  const levelRatingScore = document.getElementById("level-rating-score");
+  const levelStarRating = document.getElementById("level-star-rating");
+  const levelRatingBreakdown = document.getElementById("level-rating-breakdown");
+  const levelStarLedger = document.getElementById("level-star-ledger");
   const width = canvas.width;
   const height = canvas.height;
   const musicNotes = [220, 261.63, 329.63, 293.66, 196, 246.94, 293.66, 261.63];
@@ -121,6 +126,11 @@
   let levelIndex = 0;
   let collected = 0;
   let score = 0;
+  let levelStarRatings = [0, 0, 0];
+  let surgeHits = 0;
+  let levelVictoryRecorded = false;
+  let currentLevelRating = null;
+  let levelStartDawnSeconds = runDuration;
   let state = "menu";
   let levelCells = [];
   let stations = [];
@@ -307,6 +317,10 @@
     electricalSurges = electricalSurgeTemplates.map((zone) => ({ ...zone, state: "cooldown", warned: false }));
     hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
     collected = 0;
+    surgeHits = 0;
+    levelVictoryRecorded = false;
+    currentLevelRating = null;
+    levelStartDawnSeconds = dawnSeconds;
     selectedBlock = -1;
     draggingBlock = -1;
     blockMode = false;
@@ -362,6 +376,32 @@
     dawnReadout.classList.toggle("critical", remaining <= 15);
   }
 
+  function calculateLevelRating() {
+    const correctPairs = relayLanes.reduce((total, lane) => total + lane.pairsComplete, 0);
+    const alignedTargets = alignedMechanismCount();
+    const timeRatio = levelStartDawnSeconds > 0
+      ? Math.max(0, Math.min(1, dawnSeconds / levelStartDawnSeconds))
+      : 0;
+    const timePoints = Math.floor(timeRatio * 1200);
+    const polarityPoints = correctPairs * 150;
+    const alignmentPoints = alignedTargets * 250;
+    const surgePoints = Math.max(0, 300 - surgeHits * 100);
+    const total = timePoints + polarityPoints + alignmentPoints + surgePoints;
+    const stars = total >= 2100 ? 3 : total >= 1550 ? 2 : 1;
+    return { correctPairs, alignedTargets, timePoints, polarityPoints, alignmentPoints, surgePoints, total, stars };
+  }
+
+  function renderLevelRating(rating) {
+    levelRating.hidden = false;
+    levelRatingScore.textContent = String(rating.total).padStart(4, "0");
+    levelStarRating.textContent = `${"★".repeat(rating.stars)}${"☆".repeat(3 - rating.stars)}`;
+    levelStarRating.setAttribute("aria-label", `${rating.stars} of 3 stars`);
+    levelRatingBreakdown.textContent = `TIME +${rating.timePoints} · POLARITY +${rating.polarityPoints} · ALIGNMENT +${rating.alignmentPoints} · SURGE SAFETY +${rating.surgePoints}`;
+    levelStarLedger.textContent = levelStarRatings
+      .map((stars, index) => `L${index + 1} ${"★".repeat(stars)}${"☆".repeat(3 - stars)}`)
+      .join("   ");
+  }
+
   function showToast(message) {
     toast.textContent = message;
     toast.classList.add("visible");
@@ -370,6 +410,7 @@
 
   function showScreen(kind) {
     state = kind;
+    levelRating.hidden = true;
     if (["victory", "level-two-victory", "complete"].includes(kind)) {
       playSound("victory");
       spawnVisualBurst(480, 300, "#92ffe0", 44);
@@ -428,6 +469,7 @@
       title.innerHTML = `LEVEL ${levelIndex + 1}<br><span>VICTORY</span>`;
       copy.textContent = "All three star bearings triangulated. The polarity bridge held and the conduit is stable.";
       victoryScoreValue.textContent = String(score).padStart(4, "0");
+      renderLevelRating(currentLevelRating);
     } else if (kind === "level-two-victory") {
       victoryOptions.hidden = false;
       continueButton.hidden = true;
@@ -435,18 +477,21 @@
       title.innerHTML = "LEVEL 2<br><span>VICTORY</span>";
       copy.textContent = "Both relay lanes are stable. Both star targets are aligned, and the voltage surges were survived.";
       victoryScoreValue.textContent = String(score).padStart(4, "0");
+      renderLevelRating(currentLevelRating);
     } else {
       endOptions.hidden = false;
       kicker.textContent = "GRID RESTORED // ALL SECTORS ONLINE";
       title.innerHTML = "Power<br><span>restored.</span>";
       copy.textContent = `The conduit is stable. You restored all three sectors with ${score} field points.`;
       endRestartButton.innerHTML = 'RUN IT AGAIN <span aria-hidden="true">↗</span>';
+      if (kind === "complete") renderLevelRating(currentLevelRating);
     }
   }
 
   function startRun(selectedLevel = 0) {
     levelIndex = selectedLevel;
     score = 0;
+    levelStarRatings = [0, 0, 0];
     player.health = 3;
     dawnSeconds = runDuration;
     updateDawnDisplay();
@@ -1119,7 +1164,7 @@
         lane.pairsComplete++;
         lane.nextSequence++;
         newlyBridged = true;
-        score += 100;
+        score += 150;
         playSound("connect");
         spawnVisualBurst((positive.x + negative.x) / 2, (positive.y + negative.y) / 2, "#8dffe1", 20);
         showToast(`${lane.label} SEQUENCE ${lane.pairsComplete} PAIRED // +100`);
@@ -1353,10 +1398,13 @@
   }
 
   function checkLevelVictory() {
-    if (!bridgeActive || !ringsAligned() || !["running", "astrolabe"].includes(state)) return;
+    if (levelVictoryRecorded || !bridgeActive || !ringsAligned() || !["running", "astrolabe"].includes(state)) return;
     if (collected !== 3 || !stations.every((station) => station.activated)) return;
     if (Math.hypot(player.x - 876, player.y - 300) >= 39) return;
-    score += 500;
+    levelVictoryRecorded = true;
+    currentLevelRating = calculateLevelRating();
+    levelStarRatings[levelIndex] = currentLevelRating.stars;
+    score += 500 + currentLevelRating.timePoints + currentLevelRating.surgePoints;
     updateHud();
     if (levelIndex === 1) {
       showScreen("level-two-victory");
@@ -1408,6 +1456,7 @@
       if (Math.hypot(player.x - nearestX, player.y - nearestY) < player.radius) {
         const hitX = player.x;
         const hitY = player.y;
+        surgeHits++;
         player.health--;
         player.invulnerable = 1.5;
         player.x = 94;

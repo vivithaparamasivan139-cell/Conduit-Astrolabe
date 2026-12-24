@@ -93,6 +93,9 @@ body::before {
 .health-value { color: #f08c7e !important; font-size: 13px !important; letter-spacing: .1em !important; }
 .health-value.low { color: #ff615d !important; animation: pulse 1s infinite alternate; }
 .score-readout { text-align: right; }
+.dawn-readout { min-width: 77px; text-align: right; }
+.dawn-readout strong { color: #eac78b; font-family: var(--mono); letter-spacing: .08em; }
+.dawn-readout.urgent strong { color: #ff8e78; text-shadow: 0 0 11px rgba(255, 104, 93, .6); animation: pulse .7s infinite alternate; }
 
 .canvas-wrap {
   position: relative;
@@ -204,6 +207,12 @@ button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 .exit-panel p { margin: 10px 0 0; font-size: 10px; }
 .end-options { display: grid; gap: 4px; }
 .end-options .menu-play { grid-column: auto; }
+.victory-score { display: flex; align-items: center; justify-content: space-between; margin: 3px 0 11px; padding: 10px 12px; border: 1px solid rgba(112, 231, 211, .25); color: #85a3a6; background: rgba(14, 33, 40, .78); font: 8px var(--mono); letter-spacing: .1em; }
+.victory-score strong { color: #a4ffdf; font: 19px var(--mono); }
+.victory-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.victory-actions .menu-play { grid-column: auto; min-height: 38px; text-align: center; }
+.victory-actions .menu-play span { position: static; margin-left: 7px; }
+.victory-actions .menu-option { justify-content: center; }
 
 .astrolabe-panel {
   position: absolute;
@@ -248,6 +257,9 @@ button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
   content: "";
 }
 .astrolabe-model::after { inset: 14%; border-style: dashed; animation: orbit 42s linear infinite; }
+.triangulation-overlay { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.triangulation-overlay polygon { fill: rgba(104, 255, 205, .08); stroke: rgba(135, 255, 218, .92); stroke-width: .8; stroke-dasharray: 2 1.5; filter: drop-shadow(0 0 2px #76ffd0); opacity: 0; transition: opacity .35s ease, fill .35s ease; }
+.triangulation-overlay.triangulated polygon { fill: rgba(104, 255, 205, .18); opacity: 1; }
 .altitude-ring {
   position: absolute;
   top: 50%;
@@ -435,6 +447,7 @@ kbd { padding: 3px 5px; border: 1px solid #33454e; border-radius: 2px; color: #b
   .hud strong span { font-size: 9px; }
   .meter-cell { width: 12px; height: 6px; }
   .health-value { font-size: 10px !important; letter-spacing: .02em !important; }
+  .dawn-readout { min-width: auto; }
   .screen { padding: 6%; }
   .screen-card { width: 77%; }
   .screen-kicker { margin-bottom: 9px; font-size: 7px; }
@@ -471,8 +484,10 @@ kbd { padding: 3px 5px; border: 1px solid #33454e; border-radius: 2px; color: #b
   .ring-instructions { display: none; }
   .plasma-core { width: 24px; height: 24px; font-size: 7px; }
   .screen-hint { margin-top: 10px; font-size: 7px; }
-  .game-footer { min-height: 42px; padding: 0 7px; font-size: 6px; letter-spacing: .02em; }
-  .footer-controls { gap: 4px; }
+  .game-footer { min-height: 42px; gap: 5px; padding: 0 7px; font-size: 6px; letter-spacing: .02em; }
+  .objective { min-width: 0; flex: 1; }
+  .objective > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .footer-controls { flex: 0 0 auto; gap: 3px; white-space: nowrap; }
   kbd { font-size: 7px; }
   .bottomline { font-size: 7px; }
 }

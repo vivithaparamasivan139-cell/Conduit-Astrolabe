@@ -17,6 +17,8 @@
   const levelValue = document.getElementById("level-value");
   const healthValue = document.getElementById("health-value");
   const scoreValue = document.getElementById("score-value");
+  const countdownValue = document.getElementById("countdown-value");
+  const dawnReadout = document.querySelector(".dawn-readout");
   const cellMeter = document.getElementById("cell-meter");
   const objectiveText = document.getElementById("objective-text");
   const toast = document.getElementById("toast");
@@ -28,6 +30,10 @@
   const alignmentStatus = document.getElementById("alignment-status");
   const alignmentCount = document.getElementById("alignment-count");
   const pauseIndicator = document.getElementById("pause-indicator");
+  const triangulationOverlay = document.getElementById("triangulation-overlay");
+  const starTriangle = document.getElementById("star-triangle");
+  const victoryOptions = document.getElementById("victory-options");
+  const victoryScoreValue = document.getElementById("victory-score-value");
   const width = canvas.width;
   const height = canvas.height;
 
@@ -60,6 +66,7 @@
   const ringTilts = [67, 54, 38];
   const starNames = ["POLAR", "VEGA", "SIRIUS"];
   const alignmentTolerance = 7;
+  const runDuration = 180;
   const keys = new Set();
   const player = { x: 94, y: 300, radius: 12, speed: 205, health: 3, invulnerable: 0 };
   let levelIndex = 0;
@@ -79,6 +86,7 @@
   let blockMode = false;
   let bridgeActive = false;
   let alignmentRewarded = false;
+  let dawnSeconds = runDuration;
   let previousTime = 0;
   let elapsed = 0;
   let toastTimer = 0;
@@ -126,24 +134,21 @@
   }
 
   function updateHud() {
-    const activeStations = stations.filter((station) => station.activated).length;
     levelValue.innerHTML = `${String(levelIndex + 1).padStart(2, "0")} <span>/ 03</span>`;
     healthValue.textContent = `${"♥ ".repeat(Math.max(0, player.health))}`.trim() || "—";
     healthValue.classList.toggle("low", player.health === 1);
     scoreValue.textContent = String(score).padStart(4, "0");
     cellMeter.setAttribute("aria-label", `${collected} of 3 charge cells collected`);
     cellMeter.querySelectorAll(".meter-cell").forEach((cell, index) => cell.classList.toggle("filled", index < collected));
-    if (activeStations < stations.length) {
-      objectiveText.textContent = `SYNC CONTROL STATIONS ${activeStations} / ${stations.length}`;
-    } else if (collected < 3) {
-      objectiveText.textContent = `COLLECT ${3 - collected} CHARGE CELL${3 - collected === 1 ? "" : "S"}`;
-    } else if (!ringsAligned()) {
-      objectiveText.textContent = `ALIGN RINGS TO STARS ${alignedRingCount()} / 3`;
-    } else if (!bridgeActive) {
-      objectiveText.textContent = "PAIR + / - PLASMA BLOCKS";
-    } else {
-      objectiveText.textContent = "REACH THE ASTROLABE GATE";
-    }
+    objectiveText.textContent = !bridgeActive
+      ? "PAIR + / - PLASMA BLOCKS"
+      : `TRIANGULATE STAR BEARINGS ${alignedRingCount()} / 3`;
+  }
+
+  function updateDawnDisplay() {
+    const remaining = Math.ceil(dawnSeconds);
+    countdownValue.textContent = `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`;
+    dawnReadout.classList.toggle("urgent", remaining <= 30);
   }
 
   function showToast(message) {
@@ -156,11 +161,15 @@
     state = kind;
     screen.classList.remove("hidden");
     pauseIndicator.hidden = true;
+    astrolabeOpen = false;
+    astrolabePanel.hidden = true;
+    draggingRing = null;
     menuOptions.hidden = true;
     levelOptions.hidden = true;
     instructionsPanel.hidden = true;
     exitPanel.hidden = true;
     endOptions.hidden = true;
+    victoryOptions.hidden = true;
 
     if (kind === "menu") {
       menuOptions.hidden = false;
@@ -188,6 +197,18 @@
       title.innerHTML = "Signal<br><span>lost.</span>";
       copy.textContent = `You recovered ${score} field points before the substation went dark. Recalibrate and try again.`;
       endRestartButton.innerHTML = 'RESTART RUN <span aria-hidden="true">↗</span>';
+    } else if (kind === "dawn") {
+      endOptions.hidden = false;
+      kicker.textContent = "DAWN CYCLE // GRID LOST";
+      title.innerHTML = "Night<br><span>is over.</span>";
+      copy.textContent = `The star window closed with ${score} field points secured. Restart to try again before dawn.`;
+      endRestartButton.innerHTML = 'RESTART RUN <span aria-hidden="true">↗</span>';
+    } else if (kind === "victory") {
+      victoryOptions.hidden = false;
+      kicker.textContent = `LEVEL ${levelIndex + 1} // STARLOCK COMPLETE`;
+      title.innerHTML = `LEVEL ${levelIndex + 1}<br><span>VICTORY</span>`;
+      copy.textContent = "All three star bearings triangulated. The polarity bridge held and the conduit is stable.";
+      victoryScoreValue.textContent = String(score).padStart(4, "0");
     } else {
       endOptions.hidden = false;
       kicker.textContent = "GRID RESTORED // ALL SECTORS ONLINE";
@@ -201,10 +222,24 @@
     levelIndex = selectedLevel;
     score = 0;
     player.health = 3;
+    dawnSeconds = runDuration;
+    updateDawnDisplay();
     setupLevel();
     screen.classList.add("hidden");
     state = "running";
-    showToast("SECTOR 01 // NORTH ARRAY");
+    showToast(`SECTOR 0${levelIndex + 1} // ${levels[levelIndex].name}`);
+  }
+
+  function continueLevel() {
+    if (levelIndex >= levels.length - 1) {
+      showScreen("complete");
+      return;
+    }
+    levelIndex++;
+    setupLevel();
+    screen.classList.add("hidden");
+    state = "running";
+    showToast(`SECTOR 0${levelIndex + 1} // ${levels[levelIndex].name}`);
   }
 
   function roundRect(x, y, w, h, radius) {
@@ -638,6 +673,7 @@
       score += 200;
       updateHud();
       showToast("OPPOSITE POLARITIES LOCKED // BRIDGE STABLE +200");
+      checkLevelVictory();
       return true;
     }
     if (notifyWhenApart) showToast("MOVE THE + AND − BLOCKS CLOSER");
@@ -751,6 +787,7 @@
     const modelSize = astrolabeModel.clientWidth;
     let totalSignal = 0;
     let aligned = 0;
+    const starPoints = [];
     ringAngles.forEach((angle, index) => {
       const displayedAngle = `${String(angle).padStart(3, "0")}°`;
       const targetAngle = targets[index];
@@ -779,13 +816,16 @@
         const y = modelSize / 2 + Math.sin(radians) * radius * Math.cos(ringTilts[index] * Math.PI / 180);
         star.style.left = `${x}px`;
         star.style.top = `${y}px`;
+        starPoints.push(`${x / modelSize * 100},${y / modelSize * 100}`);
       }
     });
+    if (starPoints.length === ringAngles.length) starTriangle.setAttribute("points", starPoints.join(" "));
     alignmentCount.textContent = `${aligned} / 3`;
     alignmentStatus.textContent = aligned === ringAngles.length
       ? "CONSTELLATION LOCKED"
       : `SIGNAL STRENGTH // ${Math.round(totalSignal / ringAngles.length)}%`;
     alignmentSummary.classList.toggle("locked", aligned === ringAngles.length);
+    triangulationOverlay.classList.toggle("triangulated", aligned === ringAngles.length);
   }
 
   function selectRing(index) {
@@ -817,6 +857,14 @@
       showToast("CONSTELLATION LOCKED // +250");
     }
     updateHud();
+    checkLevelVictory();
+  }
+
+  function checkLevelVictory() {
+    if (!bridgeActive || !ringsAligned() || !["running", "astrolabe"].includes(state)) return;
+    score += 500;
+    updateHud();
+    showScreen(levelIndex === levels.length - 1 ? "complete" : "victory");
   }
 
   function openAstrolabe() {
@@ -840,6 +888,14 @@
 
   function update(delta) {
     elapsed += delta;
+    if (state === "running" || state === "astrolabe") {
+      dawnSeconds = Math.max(0, dawnSeconds - delta);
+      updateDawnDisplay();
+      if (dawnSeconds <= 0) {
+        showScreen("dawn");
+        return;
+      }
+    }
     if (toastTimer > 0) {
       toastTimer -= delta;
       if (toastTimer <= 0) toast.classList.remove("visible");
@@ -914,6 +970,8 @@
 
   startButton.addEventListener("click", () => startRun(0));
   endRestartButton.addEventListener("click", () => startRun(0));
+  document.getElementById("victory-restart-button").addEventListener("click", () => startRun(0));
+  document.getElementById("continue-button").addEventListener("click", continueLevel);
   document.getElementById("level-menu-button").addEventListener("click", () => showScreen("levels"));
   document.getElementById("instructions-menu-button").addEventListener("click", () => showScreen("instructions"));
   document.getElementById("exit-menu-button").addEventListener("click", () => showScreen("exit"));
@@ -985,8 +1043,10 @@
       return;
     }
     if (key === "e" && !event.repeat) {
-      if (blockMode) tryActivateBridge(true);
-      else interactWithStation();
+      if (state === "running") {
+        if (blockMode) tryActivateBridge(true);
+        else interactWithStation();
+      }
       return;
     }
     if (key === "r") {

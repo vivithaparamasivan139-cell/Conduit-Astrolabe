@@ -37,6 +37,10 @@
           <span class="hud-label">FIELD SCORE</span>
           <strong id="score-value">0000</strong>
         </div>
+        <div class="hud-item dawn-readout">
+          <span class="hud-label">DAWN IN</span>
+          <strong id="countdown-value">03:00</strong>
+        </div>
       </div>
 
       <div class="canvas-wrap">
@@ -87,6 +91,14 @@
               <button class="back-button" id="return-menu-button" type="button">← MAIN MENU</button>
             </div>
 
+            <div class="menu-section victory-options" id="victory-options" hidden>
+              <div class="victory-score"><span>FIELD SCORE</span><strong id="victory-score-value">0000</strong></div>
+              <div class="victory-actions">
+                <button class="menu-option" id="victory-restart-button" type="button">RESTART <span aria-hidden="true">↺</span></button>
+                <button class="menu-play" id="continue-button" type="button">CONTINUE <span aria-hidden="true">→</span></button>
+              </div>
+            </div>
+
             <div class="screen-hint" id="screen-hint">SUBSTATION 07 <span>·</span> GRID AUTHORITY</div>
           </div>
         </div>
@@ -103,6 +115,7 @@
           </header>
           <div class="astrolabe-layout">
             <div class="astrolabe-model" id="astrolabe-model" aria-label="Drag a ring to rotate it">
+              <svg class="triangulation-overlay" id="triangulation-overlay" viewBox="0 0 100 100" aria-hidden="true"><polygon id="star-triangle" points=""></polygon></svg>
               <div class="altitude-ring ring-outer" data-ring="0" role="slider" tabindex="0" aria-label="Meridian ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="18"><span></span></div>
               <div class="altitude-ring ring-middle" data-ring="1" role="slider" tabindex="0" aria-label="Inclination ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="132"><span></span></div>
               <div class="altitude-ring ring-inner" data-ring="2" role="slider" tabindex="0" aria-label="Azimuth ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="294"><span></span></div>

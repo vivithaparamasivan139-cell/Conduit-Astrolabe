@@ -19,6 +19,10 @@
   const scoreValue = document.getElementById("score-value");
   const countdownValue = document.getElementById("countdown-value");
   const dawnReadout = document.querySelector(".dawn-readout");
+  const relayProgress = document.getElementById("relay-progress");
+  const starProgress = document.getElementById("star-progress");
+  const surgeReadout = document.getElementById("surge-readout");
+  const surgeStatus = document.getElementById("surge-status");
   const cellMeter = document.getElementById("cell-meter");
   const objectiveText = document.getElementById("objective-text");
   const toast = document.getElementById("toast");
@@ -107,7 +111,7 @@
     { name: "CYGNUS LOCK", stars: ["DENEB", "RIGEL", "ALTAIR"] }
   ];
   const alignmentTolerance = 7;
-  const runDuration = 180;
+  const runDuration = 150;
   const keys = new Set();
   const player = { x: 94, y: 300, radius: 12, speed: 205, health: 3, invulnerable: 0 };
   let levelIndex = 0;
@@ -197,12 +201,15 @@
     objectiveText.textContent = !bridgeActive
       ? `BRIDGE RELAYS ${relayLanes.filter((lane) => lane.bridgeActive).length}/${relayLanes.length} · SEQUENCE ${relayLanes.map((lane) => lane.nextSequence).join("/")}`
       : `TRIANGULATE STAR TARGETS ${alignedMechanismCount()} / ${mechanisms.length}`;
+    relayProgress.textContent = `${relayLanes.filter((lane) => lane.bridgeActive).length} / ${relayLanes.length} RELAYS`;
+    starProgress.textContent = `${alignedMechanismCount()} / ${mechanisms.length} STARLOCKS`;
   }
 
   function updateDawnDisplay() {
     const remaining = Math.ceil(dawnSeconds);
     countdownValue.textContent = `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`;
-    dawnReadout.classList.toggle("urgent", remaining <= 30);
+    dawnReadout.classList.toggle("urgent", remaining <= 45);
+    dawnReadout.classList.toggle("critical", remaining <= 15);
   }
 
   function showToast(message) {
@@ -1147,9 +1154,13 @@
   }
 
   function updateElectricalSurges() {
+    let warningCount = 0;
+    let activeCount = 0;
     electricalSurges.forEach((zone) => {
       const stateBefore = zone.state;
       zone.state = getSurgeState(zone);
+      if (zone.state === "warning") warningCount++;
+      if (zone.state === "active") activeCount++;
       if (zone.state === "warning" && stateBefore !== "warning" && state === "running") {
         showToast("SURGE WARNING // CLEAR THE ACTIVE ZONE");
       }
@@ -1167,6 +1178,13 @@
         if (player.health <= 0) showScreen("gameover");
       }
     });
+    surgeReadout.classList.toggle("warning", warningCount > 0);
+    surgeReadout.classList.toggle("active", activeCount > 0);
+    surgeStatus.textContent = activeCount > 0
+      ? `VOLTAGE ACTIVE // ${activeCount}`
+      : warningCount > 0
+        ? `SURGE WARNING // ${warningCount}`
+        : "NOMINAL";
   }
 
   function update(delta) {

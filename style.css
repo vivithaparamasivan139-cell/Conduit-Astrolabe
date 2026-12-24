@@ -96,6 +96,12 @@ body::before {
 .dawn-readout { min-width: 77px; text-align: right; }
 .dawn-readout strong { color: #eac78b; font-family: var(--mono); letter-spacing: .08em; }
 .dawn-readout.urgent strong { color: #ff8e78; text-shadow: 0 0 11px rgba(255, 104, 93, .6); animation: pulse .7s infinite alternate; }
+.dawn-readout.critical strong { color: #ff5d56; text-shadow: 0 0 14px rgba(255, 70, 62, .75); }
+.target-readout strong { display: grid; gap: 2px; font: 8px var(--mono); }
+.target-readout i { color: #9dcac1; font-style: normal; }
+.surge-readout strong { color: #81d9c7; font: 8px var(--mono); }
+.surge-readout.warning strong { color: #ffd18a; text-shadow: 0 0 9px rgba(255, 196, 92, .55); }
+.surge-readout.active strong { color: #ff9b82; text-shadow: 0 0 10px rgba(255, 104, 82, .7); animation: pulse .45s infinite alternate; }
 
 .canvas-wrap {
   position: relative;

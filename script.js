@@ -39,6 +39,7 @@
   const starTriangle = document.getElementById("star-triangle");
   const victoryOptions = document.getElementById("victory-options");
   const victoryScoreValue = document.getElementById("victory-score-value");
+  const continueButton = document.getElementById("continue-button");
   const width = canvas.width;
   const height = canvas.height;
 
@@ -266,9 +267,17 @@
       endRestartButton.innerHTML = 'RESTART RUN <span aria-hidden="true">↗</span>';
     } else if (kind === "victory") {
       victoryOptions.hidden = false;
+      continueButton.hidden = false;
       kicker.textContent = `LEVEL ${levelIndex + 1} // STARLOCK COMPLETE`;
       title.innerHTML = `LEVEL ${levelIndex + 1}<br><span>VICTORY</span>`;
       copy.textContent = "All three star bearings triangulated. The polarity bridge held and the conduit is stable.";
+      victoryScoreValue.textContent = String(score).padStart(4, "0");
+    } else if (kind === "level-two-victory") {
+      victoryOptions.hidden = false;
+      continueButton.hidden = true;
+      kicker.textContent = "LEVEL 2 // MISSION COMPLETE";
+      title.innerHTML = "LEVEL 2<br><span>VICTORY</span>";
+      copy.textContent = "Both relay lanes are stable. Both star targets are aligned, and the voltage surges were survived.";
       victoryScoreValue.textContent = String(score).padStart(4, "0");
     } else {
       endOptions.hidden = false;
@@ -1129,9 +1138,17 @@
 
   function checkLevelVictory() {
     if (!bridgeActive || !ringsAligned() || !["running", "astrolabe"].includes(state)) return;
+    if (collected !== 3 || !stations.every((station) => station.activated)) return;
+    if (Math.hypot(player.x - 876, player.y - 300) >= 39) return;
     score += 500;
     updateHud();
-    showScreen(levelIndex === levels.length - 1 ? "complete" : "victory");
+    if (levelIndex === 1) {
+      showScreen("level-two-victory");
+    } else if (levelIndex === levels.length - 1) {
+      showScreen("complete");
+    } else {
+      showScreen("victory");
+    }
   }
 
   function openAstrolabe() {
@@ -1249,15 +1266,7 @@
     });
 
     if (collected === 3 && stations.every((station) => station.activated) && ringsAligned() && bridgeActive && Math.hypot(player.x - 876, player.y - 300) < 39) {
-      score += 250;
-      if (levelIndex === levels.length - 1) {
-        updateHud();
-        showScreen("complete");
-      } else {
-        levelIndex++;
-        setupLevel();
-        showToast(`SECTOR 0${levelIndex + 1} // ${levels[levelIndex].name}`);
-      }
+      checkLevelVictory();
     }
     updateInteractionPrompt();
   }

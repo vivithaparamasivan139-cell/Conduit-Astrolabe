@@ -24,14 +24,17 @@
   const interactLabel = document.getElementById("interact-label");
   const astrolabePanel = document.getElementById("astrolabe-panel");
   const astrolabeModel = document.getElementById("astrolabe-model");
+  const alignmentSummary = document.getElementById("alignment-summary");
+  const alignmentStatus = document.getElementById("alignment-status");
+  const alignmentCount = document.getElementById("alignment-count");
   const pauseIndicator = document.getElementById("pause-indicator");
   const width = canvas.width;
   const height = canvas.height;
 
   const levels = [
-    { name: "NORTH ARRAY", tint: "#6ce3d0", cells: [[170, 170], [575, 500], [580, 170]], hazards: [{ x: 360, y: 290, min: 310, max: 660, speed: 76 }] },
-    { name: "ION GALLERY", tint: "#74c8ee", cells: [[180, 465], [575, 170], [740, 410]], hazards: [{ x: 470, y: 245, min: 330, max: 720, speed: 100 }, { x: 430, y: 390, min: 270, max: 650, speed: -83 }] },
-    { name: "HEART CONDUIT", tint: "#e5ba79", cells: [[160, 300], [580, 170], [575, 500]], hazards: [{ x: 430, y: 215, min: 300, max: 700, speed: 117 }, { x: 550, y: 385, min: 300, max: 710, speed: -104 }] }
+    { name: "NORTH ARRAY", tint: "#6ce3d0", starTargets: [46, 173, 318], cells: [[170, 170], [575, 500], [580, 170]], hazards: [{ x: 360, y: 290, min: 310, max: 660, speed: 76 }] },
+    { name: "ION GALLERY", tint: "#74c8ee", starTargets: [118, 251, 26], cells: [[180, 465], [575, 170], [740, 410]], hazards: [{ x: 470, y: 245, min: 330, max: 720, speed: 100 }, { x: 430, y: 390, min: 270, max: 650, speed: -83 }] },
+    { name: "HEART CONDUIT", tint: "#e5ba79", starTargets: [224, 72, 151], cells: [[160, 300], [580, 170], [575, 500]], hazards: [{ x: 430, y: 215, min: 300, max: 700, speed: 117 }, { x: 550, y: 385, min: 300, max: 710, speed: -104 }] }
   ];
   const blockers = [
     { x: 198, y: 76, w: 118, h: 82 }, { x: 198, y: 442, w: 118, h: 82 },
@@ -48,6 +51,11 @@
   ];
   const stationLocations = [[350, 185], [575, 445], [810, 185]];
   const ringAngles = [18, 132, 294];
+  const initialRingAngles = [18, 132, 294];
+  const ringSizes = [.96, .76, .55];
+  const ringTilts = [67, 54, 38];
+  const starNames = ["POLAR", "VEGA", "SIRIUS"];
+  const alignmentTolerance = 7;
   const keys = new Set();
   const player = { x: 94, y: 300, radius: 12, speed: 205, health: 3, invulnerable: 0 };
   let levelIndex = 0;
@@ -61,6 +69,7 @@
   let draggingRing = null;
   let lastPointerAngle = 0;
   let astrolabeOpen = false;
+  let alignmentRewarded = false;
   let previousTime = 0;
   let elapsed = 0;
   let toastTimer = 0;
@@ -74,6 +83,7 @@
 
   function setupLevel() {
     const level = levels[levelIndex];
+    ringAngles.splice(0, ringAngles.length, ...initialRingAngles);
     levelCells = level.cells.map(([x, y], index) => ({ x, y, phase: index * 1.8, collected: false }));
     stations = stationLocations.map(([x, y], index) => ({ x, y, index, activated: false }));
     hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
@@ -81,7 +91,24 @@
     player.x = 94;
     player.y = 300;
     player.invulnerable = 0;
+    alignmentRewarded = false;
     updateHud();
+    updateRingReadouts();
+  }
+
+  function angleDistance(first, second) {
+    const difference = Math.abs(first - second) % 360;
+    return Math.min(difference, 360 - difference);
+  }
+
+  function alignedRingCount() {
+    return ringAngles.reduce((count, angle, index) => {
+      return count + Number(angleDistance(angle, levels[levelIndex].starTargets[index]) <= alignmentTolerance);
+    }, 0);
+  }
+
+  function ringsAligned() {
+    return alignedRingCount() === ringAngles.length;
   }
 
   function updateHud() {
@@ -96,6 +123,8 @@
       objectiveText.textContent = `SYNC CONTROL STATIONS ${activeStations} / ${stations.length}`;
     } else if (collected < 3) {
       objectiveText.textContent = `COLLECT ${3 - collected} CHARGE CELL${3 - collected === 1 ? "" : "S"}`;
+    } else if (!ringsAligned()) {
+      objectiveText.textContent = `ALIGN RINGS TO STARS ${alignedRingCount()} / 3`;
     } else {
       objectiveText.textContent = "REACH THE ASTROLABE GATE";
     }
@@ -320,7 +349,7 @@
   }
 
   function drawGate() {
-    const active = collected === 3 && stations.every((station) => station.activated);
+    const active = collected === 3 && stations.every((station) => station.activated) && ringsAligned();
     const pulse = .5 + Math.sin(elapsed * 3) * .5;
     ctx.save();
     ctx.translate(876, 300);
@@ -350,7 +379,10 @@
       ctx.save();
       ctx.rotate(ringAngles[index] * Math.PI / 180);
       ctx.scale(1, .42 + index * .08);
-      ctx.strokeStyle = ["rgba(94, 226, 205, .88)", "rgba(102, 184, 231, .83)", "rgba(227, 177, 115, .9)"][index];
+      const aligned = angleDistance(ringAngles[index], levels[levelIndex].starTargets[index]) <= alignmentTolerance;
+      ctx.strokeStyle = aligned
+        ? "rgba(148, 255, 207, .96)"
+        : ["rgba(94, 226, 205, .88)", "rgba(102, 184, 231, .83)", "rgba(227, 177, 115, .9)"][index];
       ctx.lineWidth = index === 0 ? 2 : 1.4;
       ctx.beginPath();
       ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -547,13 +579,45 @@
   }
 
   function updateRingReadouts() {
+    const targets = levels[levelIndex].starTargets;
+    const modelSize = astrolabeModel.clientWidth;
+    let totalSignal = 0;
+    let aligned = 0;
     ringAngles.forEach((angle, index) => {
       const displayedAngle = `${String(angle).padStart(3, "0")}°`;
+      const targetAngle = targets[index];
+      const difference = angleDistance(angle, targetAngle);
+      const signal = Math.round((1 - difference / 180) * 100);
+      const isAligned = difference <= alignmentTolerance;
+      totalSignal += signal;
+      aligned += Number(isAligned);
+
       document.querySelector(`[data-angle-value="${index}"]`).textContent = displayedAngle;
+      document.querySelector(`[data-target-angle="${index}"]`).textContent = `${String(targetAngle).padStart(3, "0")}°`;
+      document.querySelector(`[data-alignment-bar="${index}"]`).style.width = `${signal}%`;
       const ring = astrolabeModel.querySelector(`[data-ring="${index}"]`);
+      const readout = document.querySelector(`[data-ring-select="${index}"]`);
+      const star = astrolabeModel.querySelector(`[data-star="${index}"]`);
       ring.style.setProperty("--ring-angle", `${angle}deg`);
       ring.setAttribute("aria-valuenow", String(angle));
+      ring.classList.toggle("aligned", isAligned);
+      readout.classList.toggle("aligned", isAligned);
+      star.classList.toggle("aligned", isAligned);
+
+      if (modelSize > 0) {
+        const radius = modelSize * ringSizes[index] / 2;
+        const radians = targetAngle * Math.PI / 180;
+        const x = modelSize / 2 + Math.cos(radians) * radius;
+        const y = modelSize / 2 + Math.sin(radians) * radius * Math.cos(ringTilts[index] * Math.PI / 180);
+        star.style.left = `${x}px`;
+        star.style.top = `${y}px`;
+      }
     });
+    alignmentCount.textContent = `${aligned} / 3`;
+    alignmentStatus.textContent = aligned === ringAngles.length
+      ? "CONSTELLATION LOCKED"
+      : `SIGNAL STRENGTH // ${Math.round(totalSignal / ringAngles.length)}%`;
+    alignmentSummary.classList.toggle("locked", aligned === ringAngles.length);
   }
 
   function selectRing(index) {
@@ -567,8 +631,24 @@
   }
 
   function rotateRing(index, amount) {
+    const targetAngle = levels[levelIndex].starTargets[index];
+    const previousDifference = angleDistance(ringAngles[index], targetAngle);
     ringAngles[index] = (ringAngles[index] + Math.round(amount) % 360 + 360) % 360;
     updateRingReadouts();
+    const currentDifference = angleDistance(ringAngles[index], targetAngle);
+    const improved = currentDifference < previousDifference;
+    alignmentSummary.classList.toggle("improving", improved && !ringsAligned());
+    alignmentSummary.classList.toggle("drifting", !improved && currentDifference > previousDifference);
+    if (!ringsAligned()) {
+      alignmentStatus.textContent = improved
+        ? `SIGNAL GAIN // ${starNames[index]} CLOSER`
+        : `SIGNAL DRIFT // ${starNames[index]}`;
+    } else if (!alignmentRewarded) {
+      alignmentRewarded = true;
+      score += 250;
+      showToast("CONSTELLATION LOCKED // +250");
+    }
+    updateHud();
   }
 
   function openAstrolabe() {
@@ -638,7 +718,7 @@
       }
     });
 
-    if (collected === 3 && stations.every((station) => station.activated) && Math.hypot(player.x - 876, player.y - 300) < 39) {
+    if (collected === 3 && stations.every((station) => station.activated) && ringsAligned() && Math.hypot(player.x - 876, player.y - 300) < 39) {
       score += 250;
       if (levelIndex === levels.length - 1) {
         updateHud();
@@ -698,7 +778,10 @@
   });
   window.addEventListener("pointerup", () => { draggingRing = null; });
   window.addEventListener("pointercancel", () => { draggingRing = null; });
-  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("resize", () => {
+    resizeCanvas();
+    updateRingReadouts();
+  });
   window.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();

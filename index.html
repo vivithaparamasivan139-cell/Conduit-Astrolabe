@@ -68,6 +68,7 @@
               <div class="instruction-row"><kbd>W A S D</kbd><span>or arrow keys to navigate</span></div>
               <div class="instruction-row"><kbd>E</kbd><span>activate a nearby control station</span></div>
               <div class="instruction-row"><span class="instruction-gem">◇</span><span>Collect all 3 charge cells</span></div>
+              <div class="instruction-row"><span class="instruction-gem">✦</span><span>Align the rings to each star</span></div>
               <div class="instruction-row"><span class="instruction-gem">◎</span><span>Reach the astrolabe gate</span></div>
               <div class="instruction-row"><span class="instruction-warning">!</span><span>Avoid roaming plasma arcs</span></div>
               <button class="back-button" type="button" data-back>← BACK TO MENU</button>
@@ -103,19 +104,28 @@
               <div class="altitude-ring ring-outer" data-ring="0" role="slider" tabindex="0" aria-label="Meridian ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="18"><span></span></div>
               <div class="altitude-ring ring-middle" data-ring="1" role="slider" tabindex="0" aria-label="Inclination ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="132"><span></span></div>
               <div class="altitude-ring ring-inner" data-ring="2" role="slider" tabindex="0" aria-label="Azimuth ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="294"><span></span></div>
+              <div class="star-target star-target-outer" data-star="0" role="img" aria-label="Polar star target"></div>
+              <div class="star-target star-target-middle" data-star="1" role="img" aria-label="Vega star target"></div>
+              <div class="star-target star-target-inner" data-star="2" role="img" aria-label="Sirius star target"></div>
               <div class="plasma-core"><span>CA</span></div>
               <div class="model-crosshair"></div>
             </div>
             <div class="ring-console">
-              <div class="console-label">ALTITUDE RING ANGLES <span>DEG</span></div>
+              <div class="console-label">STARLOCK ALIGNMENT <span>DEG</span></div>
+              <div class="alignment-summary" id="alignment-summary">
+                <span id="alignment-status">SIGNAL STRENGTH // 0%</span><strong id="alignment-count">0 / 3</strong>
+              </div>
               <button class="ring-readout selected" type="button" data-ring-select="0">
                 <span class="ring-index">01</span><span class="ring-name">MERIDIAN</span><strong data-angle-value="0">018°</strong>
+                <span class="ring-target">✦ POLAR <b data-target-angle="0">046°</b></span><span class="alignment-track"><i data-alignment-bar="0"></i></span>
               </button>
               <button class="ring-readout" type="button" data-ring-select="1">
                 <span class="ring-index">02</span><span class="ring-name">INCLINATION</span><strong data-angle-value="1">132°</strong>
+                <span class="ring-target">✦ VEGA <b data-target-angle="1">173°</b></span><span class="alignment-track"><i data-alignment-bar="1"></i></span>
               </button>
               <button class="ring-readout" type="button" data-ring-select="2">
                 <span class="ring-index">03</span><span class="ring-name">AZIMUTH</span><strong data-angle-value="2">294°</strong>
+                <span class="ring-target">✦ SIRIUS <b data-target-angle="2">318°</b></span><span class="alignment-track"><i data-alignment-bar="2"></i></span>
               </button>
               <div class="ring-instructions"><span>DRAG A RING</span><span><kbd>←</kbd> <kbd>→</kbd> ROTATE</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> SELECT</span></div>
             </div>

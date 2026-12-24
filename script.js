@@ -50,6 +50,10 @@
     [[615, 400], [615, 435], [590, 458]]
   ];
   const stationLocations = [[350, 185], [575, 445], [810, 185]];
+  const plasmaBlockStarts = [
+    { x: 300, y: 340, polarity: 1 },
+    { x: 700, y: 340, polarity: -1 }
+  ];
   const ringAngles = [18, 132, 294];
   const initialRingAngles = [18, 132, 294];
   const ringSizes = [.96, .76, .55];
@@ -64,11 +68,16 @@
   let state = "menu";
   let levelCells = [];
   let stations = [];
+  let plasmaBlocks = [];
   let hazards = [];
   let selectedRing = 0;
+  let selectedBlock = -1;
   let draggingRing = null;
+  let draggingBlock = -1;
   let lastPointerAngle = 0;
   let astrolabeOpen = false;
+  let blockMode = false;
+  let bridgeActive = false;
   let alignmentRewarded = false;
   let previousTime = 0;
   let elapsed = 0;
@@ -86,8 +95,13 @@
     ringAngles.splice(0, ringAngles.length, ...initialRingAngles);
     levelCells = level.cells.map(([x, y], index) => ({ x, y, phase: index * 1.8, collected: false }));
     stations = stationLocations.map(([x, y], index) => ({ x, y, index, activated: false }));
+    plasmaBlocks = plasmaBlockStarts.map((block) => ({ ...block }));
     hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
     collected = 0;
+    selectedBlock = -1;
+    draggingBlock = -1;
+    blockMode = false;
+    bridgeActive = false;
     player.x = 94;
     player.y = 300;
     player.invulnerable = 0;
@@ -125,6 +139,8 @@
       objectiveText.textContent = `COLLECT ${3 - collected} CHARGE CELL${3 - collected === 1 ? "" : "S"}`;
     } else if (!ringsAligned()) {
       objectiveText.textContent = `ALIGN RINGS TO STARS ${alignedRingCount()} / 3`;
+    } else if (!bridgeActive) {
+      objectiveText.textContent = "PAIR + / - PLASMA BLOCKS";
     } else {
       objectiveText.textContent = "REACH THE ASTROLABE GATE";
     }
@@ -349,7 +365,7 @@
   }
 
   function drawGate() {
-    const active = collected === 3 && stations.every((station) => station.activated) && ringsAligned();
+    const active = collected === 3 && stations.every((station) => station.activated) && ringsAligned() && bridgeActive;
     const pulse = .5 + Math.sin(elapsed * 3) * .5;
     ctx.save();
     ctx.translate(876, 300);
@@ -454,6 +470,73 @@
     ctx.textAlign = "left";
   }
 
+  function drawEnergyBridge() {
+    if (!bridgeActive) return;
+    const positive = plasmaBlocks.find((block) => block.polarity > 0);
+    const negative = plasmaBlocks.find((block) => block.polarity < 0);
+    const pulse = (elapsed * .7) % 1;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.beginPath();
+    ctx.moveTo(positive.x, positive.y);
+    ctx.lineTo(negative.x, negative.y);
+    ctx.strokeStyle = "rgba(83, 242, 216, .45)";
+    ctx.lineWidth = 12;
+    ctx.shadowColor = "#64ffe1";
+    ctx.shadowBlur = 22;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(205, 255, 242, .95)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([12, 9]);
+    ctx.lineDashOffset = -elapsed * 50;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#d8fff3";
+    ctx.shadowBlur = 15;
+    ctx.beginPath();
+    ctx.arc(positive.x + (negative.x - positive.x) * pulse, positive.y + (negative.y - positive.y) * pulse, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = "#a9f8e5";
+    ctx.font = "8px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("STABLE ENERGY BRIDGE", (positive.x + negative.x) / 2, (positive.y + negative.y) / 2 - 12);
+    ctx.textAlign = "left";
+  }
+
+  function drawPlasmaBlock(block, index) {
+    const selected = selectedBlock === index && blockMode;
+    const positive = block.polarity > 0;
+    const accent = positive ? "#63ead7" : "#f2a0d2";
+    const size = 17;
+    ctx.save();
+    ctx.translate(block.x, block.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = bridgeActive ? 19 : selected ? 17 : 10;
+    ctx.fillStyle = positive ? "#103b43" : "#3c203b";
+    ctx.strokeStyle = selected ? "#f5fff0" : accent;
+    ctx.lineWidth = selected ? 2 : 1.5;
+    ctx.fillRect(-size, -size, size * 2, size * 2);
+    ctx.strokeRect(-size, -size, size * 2, size * 2);
+    ctx.rotate(-Math.PI / 4);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = accent;
+    ctx.font = "bold 20px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(positive ? "+" : "−", 0, 0);
+    ctx.restore();
+
+    ctx.fillStyle = accent;
+    ctx.font = "7px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(positive ? "POSITIVE" : "NEGATIVE", block.x, block.y + 29);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+  }
+
   function drawHazard(hazard) {
     const x = hazard.x;
     ctx.save();
@@ -509,6 +592,8 @@
     drawGate();
     drawWorldAstrolabe();
     stations.forEach(drawStation);
+    drawEnergyBridge();
+    plasmaBlocks.forEach(drawPlasmaBlock);
     levelCells.forEach(drawCell);
     hazards.forEach(drawHazard);
     drawPlayer();
@@ -523,12 +608,95 @@
     return dx * dx + dy * dy < radius * radius;
   }
 
+  function movePlasmaBlock(index, dx, dy) {
+    const block = plasmaBlocks[index];
+    if (!block || bridgeActive) return;
+    const radius = 22;
+    const nextX = Math.max(48, Math.min(912, block.x + dx));
+    if (!blockers.some((rect) => circleHitsRect(nextX, block.y, radius, rect))) block.x = nextX;
+    const nextY = Math.max(48, Math.min(552, block.y + dy));
+    if (!blockers.some((rect) => circleHitsRect(block.x, nextY, radius, rect))) block.y = nextY;
+    tryActivateBridge(false);
+  }
+
   function movePlayer(dx, dy) {
     const nextX = Math.max(43, Math.min(917, player.x + dx));
     if (!blockers.some((rect) => circleHitsRect(nextX, player.y, player.radius, rect))) player.x = nextX;
     const nextY = Math.max(43, Math.min(557, player.y + dy));
     if (!blockers.some((rect) => circleHitsRect(player.x, nextY, player.radius, rect))) player.y = nextY;
   }
+
+  function tryActivateBridge(notifyWhenApart) {
+    if (bridgeActive) return true;
+    const positive = plasmaBlocks.find((block) => block.polarity > 0);
+    const negative = plasmaBlocks.find((block) => block.polarity < 0);
+    if (positive && negative && Math.hypot(positive.x - negative.x, positive.y - negative.y) <= 56) {
+      bridgeActive = true;
+      selectedBlock = -1;
+      draggingBlock = -1;
+      blockMode = false;
+      score += 200;
+      updateHud();
+      showToast("OPPOSITE POLARITIES LOCKED // BRIDGE STABLE +200");
+      return true;
+    }
+    if (notifyWhenApart) showToast("MOVE THE + AND − BLOCKS CLOSER");
+    return false;
+  }
+
+  function toggleBlockMode() {
+    if (state !== "running") return;
+    if (blockMode) {
+      blockMode = false;
+      selectedBlock = -1;
+      showToast("OPERATIVE MOVEMENT // ACTIVE");
+    } else if (bridgeActive) {
+      showToast("ENERGY BRIDGE // STABLE");
+    } else {
+      blockMode = true;
+      selectedBlock = selectedBlock < 0 ? 0 : selectedBlock;
+      showToast("BLOCK SELECTED // MOVE WITH WASD OR ARROWS");
+    }
+  }
+
+  function canvasPoint(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - bounds.left) * width / bounds.width,
+      y: (event.clientY - bounds.top) * height / bounds.height
+    };
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (state !== "running" || bridgeActive || astrolabeOpen || event.button !== 0) return;
+    const point = canvasPoint(event);
+    const blockIndex = plasmaBlocks.findIndex((block) => Math.hypot(point.x - block.x, point.y - block.y) < 27);
+    if (blockIndex < 0) {
+      blockMode = false;
+      selectedBlock = -1;
+      return;
+    }
+    selectedBlock = blockIndex;
+    blockMode = true;
+    draggingBlock = blockIndex;
+    canvas.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (draggingBlock < 0) {
+      if (state === "running" && !bridgeActive && !astrolabeOpen) {
+        const point = canvasPoint(event);
+        canvas.style.cursor = plasmaBlocks.some((block) => Math.hypot(point.x - block.x, point.y - block.y) < 27) ? "grab" : "default";
+      }
+      return;
+    }
+    const point = canvasPoint(event);
+    const block = plasmaBlocks[draggingBlock];
+    movePlasmaBlock(draggingBlock, point.x - block.x, point.y - block.y);
+    event.preventDefault();
+  });
+  window.addEventListener("pointerup", () => { draggingBlock = -1; });
+  window.addEventListener("pointercancel", () => { draggingBlock = -1; });
 
   function nearbyStation() {
     let closest = null;
@@ -687,7 +855,11 @@
       horizontal *= Math.SQRT1_2;
       vertical *= Math.SQRT1_2;
     }
-    movePlayer(horizontal * player.speed * delta, vertical * player.speed * delta);
+    if (blockMode && selectedBlock >= 0 && !bridgeActive) {
+      movePlasmaBlock(selectedBlock, horizontal * player.speed * delta, vertical * player.speed * delta);
+    } else {
+      movePlayer(horizontal * player.speed * delta, vertical * player.speed * delta);
+    }
 
     hazards.forEach((hazard) => {
       hazard.x += hazard.speed * delta;
@@ -718,7 +890,7 @@
       }
     });
 
-    if (collected === 3 && stations.every((station) => station.activated) && ringsAligned() && Math.hypot(player.x - 876, player.y - 300) < 39) {
+    if (collected === 3 && stations.every((station) => station.activated) && ringsAligned() && bridgeActive && Math.hypot(player.x - 876, player.y - 300) < 39) {
       score += 250;
       if (levelIndex === levels.length - 1) {
         updateHud();
@@ -803,8 +975,18 @@
       }
       return;
     }
+    if (key === "b" && !event.repeat) {
+      toggleBlockMode();
+      return;
+    }
+    if (key === "Tab" && state === "running" && blockMode && !bridgeActive) {
+      event.preventDefault();
+      selectedBlock = (selectedBlock + 1) % plasmaBlocks.length;
+      return;
+    }
     if (key === "e" && !event.repeat) {
-      interactWithStation();
+      if (blockMode) tryActivateBridge(true);
+      else interactWithStation();
       return;
     }
     if (key === "r") {

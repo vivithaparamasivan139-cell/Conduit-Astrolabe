@@ -74,8 +74,20 @@
   ];
   const stationLocations = [[350, 185], [575, 445], [810, 185]];
   const plasmaBlockStarts = [
-    { x: 300, y: 340, polarity: 1 },
-    { x: 700, y: 340, polarity: -1 }
+    { x: 300, y: 220, polarity: 1, lane: 0 },
+    { x: 660, y: 220, polarity: -1, lane: 0 },
+    { x: 300, y: 390, polarity: 1, lane: 1 },
+    { x: 660, y: 390, polarity: -1, lane: 1 }
+  ];
+  const relayLaneDefinitions = [
+    { id: 0, y: 220, gapStart: 420, gapEnd: 540, label: "RELAY A" },
+    { id: 1, y: 390, gapStart: 420, gapEnd: 540, label: "RELAY B" }
+  ];
+  const relayLaneObstacles = [
+    { x: 392, y: 198, w: 28, h: 44 },
+    { x: 540, y: 198, w: 28, h: 44 },
+    { x: 392, y: 368, w: 28, h: 44 },
+    { x: 540, y: 368, w: 28, h: 44 }
   ];
   const ringAngles = [[18, 132, 294], [30, 110, 220]];
   const initialRingAngles = [[18, 132, 294], [30, 110, 220]];
@@ -106,6 +118,7 @@
   let astrolabeOpen = false;
   let blockMode = false;
   let bridgeActive = false;
+  let relayLanes = [];
   let alignmentRewarded = [false, false];
   let dawnSeconds = runDuration;
   let previousTime = 0;
@@ -126,7 +139,8 @@
     astrolabeModel.classList.remove("mechanism-secondary");
     levelCells = level.cells.map(([x, y], index) => ({ x, y, phase: index * 1.8, collected: false }));
     stations = (level.stations || stationLocations).map(([x, y], index) => ({ x, y, index, activated: false }));
-    plasmaBlocks = (level.blockStarts || plasmaBlockStarts).map((block) => ({ ...block }));
+    plasmaBlocks = plasmaBlockStarts.map((block) => ({ ...block }));
+    relayLanes = relayLaneDefinitions.map((lane) => ({ ...lane, bridgeActive: false }));
     hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
     collected = 0;
     selectedBlock = -1;
@@ -169,7 +183,7 @@
     cellMeter.setAttribute("aria-label", `${collected} of 3 charge cells collected`);
     cellMeter.querySelectorAll(".meter-cell").forEach((cell, index) => cell.classList.toggle("filled", index < collected));
     objectiveText.textContent = !bridgeActive
-      ? "PAIR + / - PLASMA BLOCKS"
+      ? `BRIDGE RELAY LANES ${relayLanes.filter((lane) => lane.bridgeActive).length} / ${relayLanes.length}`
       : `TRIANGULATE STAR TARGETS ${alignedMechanismCount()} / ${mechanisms.length}`;
   }
 
@@ -208,12 +222,12 @@
       levelOptions.hidden = false;
       kicker.textContent = "MISSION SELECT // 3 SECTORS";
       title.innerHTML = "Choose your<br><span>drop zone.</span>";
-      copy.textContent = "Relay trenches shift with each sector. Pair the plasma blocks and triangulate both independent star-bearing targets before dawn.";
+      copy.textContent = "Relay trenches shift with each sector. Bridge two separate lanes with opposite-polarity pairs, then triangulate both star-bearing targets.";
     } else if (kind === "instructions") {
       instructionsPanel.hidden = false;
       kicker.textContent = "FIELD MANUAL // OPERATIVE 07";
       title.innerHTML = "Know the<br><span>current.</span>";
-      copy.textContent = "Move the polarity blocks, open the astrolabe, switch between the Polar and Cygnus mechanisms, and align both star-bearing targets before dawn.";
+      copy.textContent = "Move opposite-polarity blocks across each relay gap, open the astrolabe, switch mechanisms, and align both star-bearing targets before dawn.";
     } else if (kind === "exit") {
       exitPanel.hidden = false;
       kicker.textContent = "END OF TRANSMISSION";
@@ -612,38 +626,41 @@
   }
 
   function drawEnergyBridge() {
-    if (!bridgeActive) return;
-    const positive = plasmaBlocks.find((block) => block.polarity > 0);
-    const negative = plasmaBlocks.find((block) => block.polarity < 0);
-    const pulse = (elapsed * .7) % 1;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.beginPath();
-    ctx.moveTo(positive.x, positive.y);
-    ctx.lineTo(negative.x, negative.y);
-    ctx.strokeStyle = "rgba(83, 242, 216, .45)";
-    ctx.lineWidth = 12;
-    ctx.shadowColor = "#64ffe1";
-    ctx.shadowBlur = 22;
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(205, 255, 242, .95)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([12, 9]);
-    ctx.lineDashOffset = -elapsed * 50;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = "#d8fff3";
-    ctx.shadowBlur = 15;
-    ctx.beginPath();
-    ctx.arc(positive.x + (negative.x - positive.x) * pulse, positive.y + (negative.y - positive.y) * pulse, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    relayLanes.forEach((lane) => {
+      if (!lane.bridgeActive) return;
+      const positive = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity > 0);
+      const negative = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity < 0);
+      if (!positive || !negative) return;
+      const pulse = (elapsed * .7) % 1;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.beginPath();
+      ctx.moveTo(positive.x, positive.y);
+      ctx.lineTo(negative.x, negative.y);
+      ctx.strokeStyle = "rgba(83, 242, 216, .45)";
+      ctx.lineWidth = 12;
+      ctx.shadowColor = "#64ffe1";
+      ctx.shadowBlur = 22;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(205, 255, 242, .95)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 9]);
+      ctx.lineDashOffset = -elapsed * 50;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#d8fff3";
+      ctx.shadowBlur = 15;
+      ctx.beginPath();
+      ctx.arc(positive.x + (negative.x - positive.x) * pulse, positive.y + (negative.y - positive.y) * pulse, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
-    ctx.fillStyle = "#a9f8e5";
-    ctx.font = "8px monospace";
-    ctx.textAlign = "center";
-    ctx.fillText("STABLE ENERGY BRIDGE", (positive.x + negative.x) / 2, (positive.y + negative.y) / 2 - 12);
-    ctx.textAlign = "left";
+      ctx.fillStyle = "#a9f8e5";
+      ctx.font = "8px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(lane.label, (positive.x + negative.x) / 2, (positive.y + negative.y) / 2 - 12);
+      ctx.textAlign = "left";
+    });
   }
 
   function drawPlasmaBlock(block, index) {
@@ -676,6 +693,37 @@
     ctx.fillText(positive ? "POSITIVE" : "NEGATIVE", block.x, block.y + 29);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
+  }
+
+  function drawRelayLanes() {
+    relayLanes.forEach((lane) => {
+      ctx.save();
+      ctx.strokeStyle = lane.bridgeActive ? "rgba(109, 255, 215, .82)" : "rgba(111, 164, 170, .38)";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([18, 10]);
+      ctx.beginPath();
+      ctx.moveTo(48, lane.y);
+      ctx.lineTo(lane.gapStart - 18, lane.y);
+      ctx.moveTo(lane.gapEnd + 18, lane.y);
+      ctx.lineTo(912, lane.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = lane.bridgeActive ? "#79efca" : "#6b8991";
+      ctx.fillRect(lane.gapStart - 28, lane.y - 22, 10, 44);
+      ctx.fillRect(lane.gapEnd + 18, lane.y - 22, 10, 44);
+      ctx.strokeStyle = lane.bridgeActive ? "#a8ffdc" : "#95b0b5";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lane.gapStart - 28, lane.y - 22, 10, 44);
+      ctx.strokeRect(lane.gapEnd + 18, lane.y - 22, 10, 44);
+
+      ctx.fillStyle = lane.bridgeActive ? "#a5ffd9" : "#829da3";
+      ctx.font = "7px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`${lane.label} ${lane.bridgeActive ? "LOCKED" : "OPEN"}`, 480, lane.y - 27);
+      ctx.textAlign = "left";
+      ctx.restore();
+    });
   }
 
   function drawHazard(hazard) {
@@ -730,6 +778,7 @@
     if (levelIndex === 1) drawLevelTwoBackground();
     else drawBackground();
     drawPlasma();
+    drawRelayLanes();
     (levelIndex === 1 ? levelTwoMachinery : blockers).forEach(drawEquipment);
     drawGate();
     drawWorldAstrolabe();
@@ -753,9 +802,11 @@
   function movePlasmaBlock(index, dx, dy) {
     const block = plasmaBlocks[index];
     if (!block || bridgeActive) return;
+    const lane = relayLanes.find((item) => item.id === block.lane);
+    if (lane?.bridgeActive) return;
     const radius = 22;
     const nextX = Math.max(48, Math.min(912, block.x + dx));
-    const collisionRects = levelIndex === 1 ? levelTwoCollisionRects : blockers;
+    const collisionRects = levelIndex === 1 ? [...levelTwoCollisionRects, ...relayLaneObstacles] : [...blockers, ...relayLaneObstacles];
     if (!collisionRects.some((rect) => circleHitsRect(nextX, block.y, radius, rect))) block.x = nextX;
     const nextY = Math.max(48, Math.min(552, block.y + dy));
     if (!collisionRects.some((rect) => circleHitsRect(block.x, nextY, radius, rect))) block.y = nextY;
@@ -763,7 +814,7 @@
   }
 
   function movePlayer(dx, dy) {
-    const collisionRects = levelIndex === 1 ? levelTwoCollisionRects : blockers;
+    const collisionRects = levelIndex === 1 ? [...levelTwoCollisionRects, ...relayLaneObstacles] : [...blockers, ...relayLaneObstacles];
     const nextX = Math.max(43, Math.min(917, player.x + dx));
     if (!collisionRects.some((rect) => circleHitsRect(nextX, player.y, player.radius, rect))) player.x = nextX;
     const nextY = Math.max(43, Math.min(557, player.y + dy));
@@ -772,20 +823,35 @@
 
   function tryActivateBridge(notifyWhenApart) {
     if (bridgeActive) return true;
-    const positive = plasmaBlocks.find((block) => block.polarity > 0);
-    const negative = plasmaBlocks.find((block) => block.polarity < 0);
-    if (positive && negative && Math.hypot(positive.x - negative.x, positive.y - negative.y) <= 56) {
-      bridgeActive = true;
+    let newlyBridged = false;
+    relayLanes.forEach((lane) => {
+      if (lane.bridgeActive) return;
+      const positive = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity > 0);
+      const negative = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity < 0);
+      const inGap = (block) => block.x >= lane.gapStart - 35 && block.x <= lane.gapEnd + 35;
+      if (positive && negative && inGap(positive) && inGap(negative)
+        && Math.abs(positive.y - lane.y) <= 42 && Math.abs(negative.y - lane.y) <= 42
+        && Math.hypot(positive.x - negative.x, positive.y - negative.y) <= 56) {
+        lane.bridgeActive = true;
+        newlyBridged = true;
+        score += 100;
+        showToast(`${lane.label} BRIDGE STABLE // +100`);
+      }
+    });
+
+    bridgeActive = relayLanes.every((lane) => lane.bridgeActive);
+    if (bridgeActive) {
       selectedBlock = -1;
       draggingBlock = -1;
       blockMode = false;
       score += 200;
       updateHud();
-      showToast("OPPOSITE POLARITIES LOCKED // BRIDGE STABLE +200");
+      showToast("TWO RELAY LANES LOCKED // BOTH BRIDGES STABLE +200");
       checkLevelVictory();
       return true;
     }
-    if (notifyWhenApart) showToast("MOVE THE + AND − BLOCKS CLOSER");
+    if (newlyBridged) updateHud();
+    if (notifyWhenApart) showToast("PAIR + / − BLOCKS INSIDE BOTH RELAY GAPS");
     return false;
   }
 

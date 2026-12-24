@@ -89,6 +89,11 @@
     { x: 392, y: 368, w: 28, h: 44 },
     { x: 540, y: 368, w: 28, h: 44 }
   ];
+  const electricalSurgeTemplates = [
+    { x: 220, y: 180, w: 130, h: 80, phase: 0 },
+    { x: 570, y: 250, w: 150, h: 90, phase: 2.4 },
+    { x: 760, y: 420, w: 120, h: 75, phase: 4.8 }
+  ];
   const ringAngles = [[18, 132, 294], [30, 110, 220]];
   const initialRingAngles = [[18, 132, 294], [30, 110, 220]];
   const ringSizes = [.96, .76, .55];
@@ -109,6 +114,7 @@
   let stations = [];
   let plasmaBlocks = [];
   let hazards = [];
+  let electricalSurges = [];
   let selectedRing = 0;
   let selectedMechanism = 0;
   let selectedBlock = -1;
@@ -134,6 +140,7 @@
 
   function setupLevel() {
     const level = levels[levelIndex];
+    elapsed = 0;
     ringAngles.forEach((angles, index) => angles.splice(0, angles.length, ...initialRingAngles[index]));
     selectedMechanism = 0;
     astrolabeModel.classList.remove("mechanism-secondary");
@@ -141,6 +148,7 @@
     stations = (level.stations || stationLocations).map(([x, y], index) => ({ x, y, index, activated: false }));
     plasmaBlocks = plasmaBlockStarts.map((block) => ({ ...block }));
     relayLanes = relayLaneDefinitions.map((lane) => ({ ...lane, bridgeActive: false }));
+    electricalSurges = electricalSurgeTemplates.map((zone) => ({ ...zone, state: "cooldown", warned: false }));
     hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
     collected = 0;
     selectedBlock = -1;
@@ -726,6 +734,48 @@
     });
   }
 
+  function getSurgeState(zone) {
+    const warningDuration = 1.8;
+    const activeDuration = 1.4;
+    const cycleDuration = 7.2;
+    const cycleTime = (elapsed + zone.phase) % cycleDuration;
+    if (cycleTime < warningDuration) return "warning";
+    if (cycleTime < warningDuration + activeDuration) return "active";
+    return "cooldown";
+  }
+
+  function drawElectricalSurges() {
+    electricalSurges.forEach((zone) => {
+      zone.state = getSurgeState(zone);
+      if (zone.state === "cooldown") return;
+      ctx.save();
+      const pulse = .65 + Math.sin(elapsed * 10 + zone.phase) * .35;
+      if (zone.state === "warning") {
+        ctx.fillStyle = `rgba(255, 188, 91, ${.08 + pulse * .08})`;
+        ctx.strokeStyle = `rgba(255, 196, 92, ${.65 + pulse * .35})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 7]);
+      } else {
+        ctx.fillStyle = `rgba(255, 86, 75, ${.18 + pulse * .16})`;
+        ctx.strokeStyle = `rgba(255, 112, 92, ${.8 + pulse * .2})`;
+        ctx.shadowColor = "#ff684f";
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([5, 4]);
+      }
+      ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+      ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
+      ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = zone.state === "warning" ? "#ffd18a" : "#ff9b82";
+      ctx.font = "8px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(zone.state === "warning" ? "⚠ SURGE WARNING" : "⚡ VOLTAGE ACTIVE", zone.x + zone.w / 2, zone.y - 9);
+      ctx.textAlign = "left";
+      ctx.restore();
+    });
+  }
+
   function drawHazard(hazard) {
     const x = hazard.x;
     ctx.save();
@@ -779,6 +829,7 @@
     else drawBackground();
     drawPlasma();
     drawRelayLanes();
+    drawElectricalSurges();
     (levelIndex === 1 ? levelTwoMachinery : blockers).forEach(drawEquipment);
     drawGate();
     drawWorldAstrolabe();
@@ -1089,8 +1140,32 @@
     updateInteractionPrompt();
   }
 
+  function updateElectricalSurges() {
+    electricalSurges.forEach((zone) => {
+      const stateBefore = zone.state;
+      zone.state = getSurgeState(zone);
+      if (zone.state === "warning" && stateBefore !== "warning" && state === "running") {
+        showToast("SURGE WARNING // CLEAR THE ACTIVE ZONE");
+      }
+      if (state !== "running" || zone.state !== "active" || player.invulnerable > 0) return;
+      const nearestX = Math.max(zone.x, Math.min(player.x, zone.x + zone.w));
+      const nearestY = Math.max(zone.y, Math.min(player.y, zone.y + zone.h));
+      if (Math.hypot(player.x - nearestX, player.y - nearestY) < player.radius) {
+        player.health--;
+        player.invulnerable = 1.5;
+        player.x = 94;
+        player.y = 300;
+        score = Math.max(0, score - 75);
+        updateHud();
+        showToast("VOLTAGE SURGE // SUIT DAMAGE -75");
+        if (player.health <= 0) showScreen("gameover");
+      }
+    });
+  }
+
   function update(delta) {
     elapsed += delta;
+    updateElectricalSurges();
     if (state === "running" || state === "astrolabe") {
       dawnSeconds = Math.max(0, dawnSeconds - delta);
       updateDawnDisplay();

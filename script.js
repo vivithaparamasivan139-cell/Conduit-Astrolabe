@@ -44,6 +44,7 @@
   const continueButton = document.getElementById("continue-button");
   const width = canvas.width;
   const height = canvas.height;
+  const musicNotes = [220, 261.63, 329.63, 293.66, 196, 246.94, 293.66, 261.63];
 
   const levels = [
     { name: "NORTH ARRAY", tint: "#6ce3d0", starTargets: [[46, 173, 318], [82, 201, 327]], cells: [[170, 170], [575, 500], [580, 170]], hazards: [{ x: 360, y: 290, min: 310, max: 660, speed: 76 }], astrolabe: [480, 340] },
@@ -141,6 +142,150 @@
   let previousTime = 0;
   let elapsed = 0;
   let toastTimer = 0;
+  let audioContext = null;
+  let masterGain = null;
+  let audioMusicGain = null;
+  let musicStarted = false;
+  let musicTimer = null;
+  let musicNoteIndex = 0;
+  let lastRingSoundAt = 0;
+  let visualEffects = [];
+
+  function initializeAudio() {
+    if (!audioContext) {
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) return false;
+      audioContext = new AudioContextConstructor();
+      masterGain = audioContext.createGain();
+      masterGain.gain.value = .55;
+      masterGain.connect(audioContext.destination);
+      audioMusicGain = audioContext.createGain();
+      audioMusicGain.gain.value = .22;
+      audioMusicGain.connect(masterGain);
+    }
+    if (audioContext.state === "suspended") {
+      audioContext.resume().then(startBackgroundMusic, () => {
+        showToast("AUDIO OUTPUT UNAVAILABLE");
+      });
+    } else {
+      startBackgroundMusic();
+    }
+    return true;
+  }
+
+  function startBackgroundMusic() {
+    if (!audioContext || musicStarted) return;
+    musicStarted = true;
+    [
+      { frequency: 55, type: "sine", volume: .12 },
+      { frequency: 82.41, type: "triangle", volume: .035 }
+    ].forEach(({ frequency, type, volume }) => {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = type;
+      oscillator.frequency.value = frequency;
+      gain.gain.value = volume;
+      oscillator.connect(gain);
+      gain.connect(audioMusicGain);
+      oscillator.start();
+    });
+    musicTimer = window.setInterval(() => {
+      const frequency = musicNotes[musicNoteIndex % musicNotes.length];
+      musicNoteIndex++;
+      playTone(frequency, .72, "sine", .055, audioMusicGain);
+    }, 920);
+  }
+
+  function playTone(frequency, duration, type = "sine", volume = .1, destination = masterGain) {
+    if (!audioContext || !destination) return;
+    const now = audioContext.currentTime;
+    const oscillator = audioContext.createOscillator();
+    const envelope = audioContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    envelope.gain.setValueAtTime(.0001, now);
+    envelope.gain.exponentialRampToValueAtTime(Math.max(.0002, volume), now + .025);
+    envelope.gain.exponentialRampToValueAtTime(.0001, now + duration);
+    oscillator.connect(envelope);
+    envelope.connect(destination);
+    oscillator.start(now);
+    oscillator.stop(now + duration + .04);
+  }
+
+  function playSound(effect) {
+    if (!initializeAudio() || !audioContext || audioContext.state !== "running") return;
+    if (effect === "button") {
+      playTone(680, .07, "triangle", .09);
+      playTone(920, .09, "sine", .045);
+    } else if (effect === "rotate") {
+      const now = performance.now();
+      if (now - lastRingSoundAt < 85) return;
+      lastRingSoundAt = now;
+      playTone(430 + (selectedRing * 55), .045, "triangle", .035);
+    } else if (effect === "surge-warning") {
+      playTone(740, .13, "square", .07);
+      window.setTimeout(() => playTone(560, .16, "square", .06), 145);
+    } else if (effect === "surge-active") {
+      playTone(155, .42, "sawtooth", .13);
+      playTone(310, .27, "square", .065);
+    } else if (effect === "connect") {
+      playTone(390, .14, "triangle", .1);
+      window.setTimeout(() => playTone(590, .17, "triangle", .1), 100);
+      window.setTimeout(() => playTone(880, .24, "sine", .12), 210);
+    } else if (effect === "victory") {
+      [392, 494, 587, 784].forEach((frequency, index) => {
+        window.setTimeout(() => playTone(frequency, .48, "sine", .11), index * 130);
+      });
+    } else if (effect === "defeat") {
+      [440, 349, 261, 174].forEach((frequency, index) => {
+        window.setTimeout(() => playTone(frequency, .4, "triangle", .11), index * 170);
+      });
+    } else if (effect === "plasma") {
+      playTone(170, .22, "sawtooth", .075);
+      playTone(1040, .13, "sine", .045);
+    }
+  }
+
+  function spawnVisualBurst(x, y, color, count = 24) {
+    for (let index = 0; index < count; index++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 35 + Math.random() * 135;
+      visualEffects.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        color,
+        life: .45 + Math.random() * .65,
+        duration: .45 + Math.random() * .65,
+        size: 1.5 + Math.random() * 3
+      });
+    }
+  }
+
+  function updateVisualEffects(delta) {
+    visualEffects.forEach((effect) => {
+      effect.x += effect.vx * delta;
+      effect.y += effect.vy * delta;
+      effect.vx *= .97;
+      effect.vy *= .97;
+      effect.life -= delta;
+    });
+    visualEffects = visualEffects.filter((effect) => effect.life > 0);
+  }
+
+  function drawVisualEffects() {
+    visualEffects.forEach((effect) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, effect.life / effect.duration);
+      ctx.fillStyle = effect.color;
+      ctx.shadowColor = effect.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(effect.x, effect.y, effect.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
 
   function resizeCanvas() {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -225,6 +370,13 @@
 
   function showScreen(kind) {
     state = kind;
+    if (["victory", "level-two-victory", "complete"].includes(kind)) {
+      playSound("victory");
+      spawnVisualBurst(480, 300, "#92ffe0", 44);
+    } else if (kind === "gameover" || kind === "dawn") {
+      playSound("defeat");
+      spawnVisualBurst(480, 300, "#ff8b79", 36);
+    }
     screen.classList.remove("hidden");
     pauseIndicator.hidden = true;
     astrolabeOpen = false;
@@ -466,8 +618,18 @@
       for (let pulse = 0; pulse < 2; pulse++) {
         const progress = (elapsed * .16 + pulse * .5 + routeIndex * .13) % 1;
         const [x, y] = pointOnRoute(route, progress);
+        const tailProgress = (progress - .018 + 1) % 1;
+        const [tailX, tailY] = pointOnRoute(route, tailProgress);
         const glow = .5 + Math.sin(elapsed * 8 + pulse + routeIndex) * .35;
         ctx.globalAlpha = glow;
+        ctx.strokeStyle = "#69ffe4";
+        ctx.lineWidth = pulse === 0 ? 2 : 1;
+        ctx.shadowColor = "#62f2dc";
+        ctx.shadowBlur = 9;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(x, y);
+        ctx.stroke();
         ctx.shadowColor = "#62f2dc";
         ctx.shadowBlur = 13;
         ctx.fillStyle = "#a9fff0";
@@ -863,6 +1025,7 @@
     levelCells.forEach(drawCell);
     hazards.forEach(drawHazard);
     drawPlayer();
+    drawVisualEffects();
     drawLabels();
   }
 
@@ -957,6 +1120,8 @@
         lane.nextSequence++;
         newlyBridged = true;
         score += 100;
+        playSound("connect");
+        spawnVisualBurst((positive.x + negative.x) / 2, (positive.y + negative.y) / 2, "#8dffe1", 20);
         showToast(`${lane.label} SEQUENCE ${lane.pairsComplete} PAIRED // +100`);
         if (lane.pairsComplete >= lane.pairsRequired) lane.bridgeActive = true;
       }
@@ -1160,6 +1325,7 @@
   }
 
   function rotateRing(index, amount) {
+    playSound("rotate");
     const targetAngle = levels[levelIndex].starTargets[selectedMechanism][index];
     const activeAngles = ringAngles[selectedMechanism];
     const previousDifference = angleDistance(activeAngles[index], targetAngle);
@@ -1229,17 +1395,26 @@
       if (zone.state === "warning") warningCount++;
       if (zone.state === "active") activeCount++;
       if (zone.state === "warning" && stateBefore !== "warning" && state === "running") {
+        playSound("surge-warning");
         showToast("SURGE WARNING // CLEAR THE ACTIVE ZONE");
+      }
+      if (zone.state === "active" && stateBefore !== "active" && state === "running") {
+        playSound("surge-active");
+        spawnVisualBurst(zone.x + zone.w / 2, zone.y + zone.h / 2, "#ff9b82", 12);
       }
       if (state !== "running" || zone.state !== "active" || player.invulnerable > 0) return;
       const nearestX = Math.max(zone.x, Math.min(player.x, zone.x + zone.w));
       const nearestY = Math.max(zone.y, Math.min(player.y, zone.y + zone.h));
       if (Math.hypot(player.x - nearestX, player.y - nearestY) < player.radius) {
+        const hitX = player.x;
+        const hitY = player.y;
         player.health--;
         player.invulnerable = 1.5;
         player.x = 94;
         player.y = 300;
         score = Math.max(0, score - 75);
+        spawnVisualBurst(hitX, hitY, "#ff6d61", 26);
+        playSound("plasma");
         updateHud();
         showToast("VOLTAGE SURGE // SUIT DAMAGE -75");
         if (player.health <= 0) showScreen("gameover");
@@ -1256,6 +1431,7 @@
 
   function update(delta) {
     elapsed += delta;
+    updateVisualEffects(delta);
     updateElectricalSurges();
     if (state === "running" || state === "astrolabe") {
       dawnSeconds = Math.max(0, dawnSeconds - delta);
@@ -1293,6 +1469,8 @@
         hazard.speed *= -1;
       }
       if (player.invulnerable <= 0 && Math.hypot(player.x - hazard.x, player.y - hazard.y) < player.radius + 9) {
+        spawnVisualBurst(player.x, player.y, "#ff967d", 20);
+        playSound("plasma");
         player.health--;
         player.invulnerable = 1.25;
         player.x = 94;
@@ -1329,6 +1507,11 @@
     requestAnimationFrame(frame);
   }
 
+  document.addEventListener("pointerdown", initializeAudio, { once: true });
+  document.addEventListener("keydown", initializeAudio, { once: true });
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("button")) playSound("button");
+  }, true);
   startButton.addEventListener("click", () => startRun(0));
   endRestartButton.addEventListener("click", () => startRun(0));
   document.getElementById("victory-restart-button").addEventListener("click", () => startRun(0));

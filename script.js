@@ -74,14 +74,18 @@
   ];
   const stationLocations = [[350, 185], [575, 445], [810, 185]];
   const plasmaBlockStarts = [
-    { x: 300, y: 220, polarity: 1, lane: 0 },
-    { x: 660, y: 220, polarity: -1, lane: 0 },
-    { x: 300, y: 390, polarity: 1, lane: 1 },
-    { x: 660, y: 390, polarity: -1, lane: 1 }
+    { x: 300, y: 220, polarity: 1, lane: 0, sequence: 1 },
+    { x: 660, y: 220, polarity: -1, lane: 0, sequence: 1 },
+    { x: 170, y: 300, polarity: 1, lane: 0, sequence: 2 },
+    { x: 820, y: 300, polarity: -1, lane: 0, sequence: 2 },
+    { x: 300, y: 390, polarity: 1, lane: 1, sequence: 1 },
+    { x: 660, y: 390, polarity: -1, lane: 1, sequence: 1 },
+    { x: 180, y: 470, polarity: 1, lane: 1, sequence: 2 },
+    { x: 810, y: 470, polarity: -1, lane: 1, sequence: 2 }
   ];
   const relayLaneDefinitions = [
-    { id: 0, y: 220, gapStart: 420, gapEnd: 540, label: "RELAY A" },
-    { id: 1, y: 390, gapStart: 420, gapEnd: 540, label: "RELAY B" }
+    { id: 0, y: 220, gapStart: 420, gapEnd: 540, label: "RELAY A", nextSequence: 1, pairsRequired: 2 },
+    { id: 1, y: 390, gapStart: 420, gapEnd: 540, label: "RELAY B", nextSequence: 1, pairsRequired: 2 }
   ];
   const relayLaneObstacles = [
     { x: 392, y: 198, w: 28, h: 44 },
@@ -147,7 +151,7 @@
     levelCells = level.cells.map(([x, y], index) => ({ x, y, phase: index * 1.8, collected: false }));
     stations = (level.stations || stationLocations).map(([x, y], index) => ({ x, y, index, activated: false }));
     plasmaBlocks = plasmaBlockStarts.map((block) => ({ ...block }));
-    relayLanes = relayLaneDefinitions.map((lane) => ({ ...lane, bridgeActive: false }));
+    relayLanes = relayLaneDefinitions.map((lane) => ({ ...lane, bridgeActive: false, pairsComplete: 0 }));
     electricalSurges = electricalSurgeTemplates.map((zone) => ({ ...zone, state: "cooldown", warned: false }));
     hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
     collected = 0;
@@ -191,7 +195,7 @@
     cellMeter.setAttribute("aria-label", `${collected} of 3 charge cells collected`);
     cellMeter.querySelectorAll(".meter-cell").forEach((cell, index) => cell.classList.toggle("filled", index < collected));
     objectiveText.textContent = !bridgeActive
-      ? `BRIDGE RELAY LANES ${relayLanes.filter((lane) => lane.bridgeActive).length} / ${relayLanes.length}`
+      ? `BRIDGE RELAYS ${relayLanes.filter((lane) => lane.bridgeActive).length}/${relayLanes.length} · SEQUENCE ${relayLanes.map((lane) => lane.nextSequence).join("/")}`
       : `TRIANGULATE STAR TARGETS ${alignedMechanismCount()} / ${mechanisms.length}`;
   }
 
@@ -230,7 +234,7 @@
       levelOptions.hidden = false;
       kicker.textContent = "MISSION SELECT // 3 SECTORS";
       title.innerHTML = "Choose your<br><span>drop zone.</span>";
-      copy.textContent = "Relay trenches shift with each sector. Bridge two separate lanes with opposite-polarity pairs, then triangulate both star-bearing targets.";
+      copy.textContent = "Relay trenches shift with each sector. Pair numbered +/− blocks in order across both lanes, avoid surge zones, then triangulate both targets.";
     } else if (kind === "instructions") {
       instructionsPanel.hidden = false;
       kicker.textContent = "FIELD MANUAL // OPERATIVE 07";
@@ -636,8 +640,8 @@
   function drawEnergyBridge() {
     relayLanes.forEach((lane) => {
       if (!lane.bridgeActive) return;
-      const positive = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity > 0);
-      const negative = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity < 0);
+      const positive = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity > 0 && block.sequence === lane.pairsComplete);
+      const negative = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity < 0 && block.sequence === lane.pairsComplete);
       if (!positive || !negative) return;
       const pulse = (elapsed * .7) % 1;
       ctx.save();
@@ -698,7 +702,7 @@
     ctx.fillStyle = accent;
     ctx.font = "7px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(positive ? "POSITIVE" : "NEGATIVE", block.x, block.y + 29);
+    ctx.fillText(`${positive ? "POSITIVE" : "NEGATIVE"} S${block.sequence}`, block.x, block.y + 29);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
   }
@@ -728,7 +732,7 @@
       ctx.fillStyle = lane.bridgeActive ? "#a5ffd9" : "#829da3";
       ctx.font = "7px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(`${lane.label} ${lane.bridgeActive ? "LOCKED" : "OPEN"}`, 480, lane.y - 27);
+      ctx.fillText(`${lane.label} ${lane.bridgeActive ? "LOCKED" : `PAIR ${lane.nextSequence} / ${lane.pairsRequired}`}`, 480, lane.y - 27);
       ctx.textAlign = "left";
       ctx.restore();
     });
@@ -877,16 +881,18 @@
     let newlyBridged = false;
     relayLanes.forEach((lane) => {
       if (lane.bridgeActive) return;
-      const positive = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity > 0);
-      const negative = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity < 0);
+      const positive = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity > 0 && block.sequence === lane.nextSequence);
+      const negative = plasmaBlocks.find((block) => block.lane === lane.id && block.polarity < 0 && block.sequence === lane.nextSequence);
       const inGap = (block) => block.x >= lane.gapStart - 35 && block.x <= lane.gapEnd + 35;
       if (positive && negative && inGap(positive) && inGap(negative)
         && Math.abs(positive.y - lane.y) <= 42 && Math.abs(negative.y - lane.y) <= 42
         && Math.hypot(positive.x - negative.x, positive.y - negative.y) <= 56) {
-        lane.bridgeActive = true;
+        lane.pairsComplete++;
+        lane.nextSequence++;
         newlyBridged = true;
         score += 100;
-        showToast(`${lane.label} BRIDGE STABLE // +100`);
+        showToast(`${lane.label} SEQUENCE ${lane.pairsComplete} PAIRED // +100`);
+        if (lane.pairsComplete >= lane.pairsRequired) lane.bridgeActive = true;
       }
     });
 

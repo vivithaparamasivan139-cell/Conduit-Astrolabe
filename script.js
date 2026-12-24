@@ -5,6 +5,12 @@
   const ctx = canvas.getContext("2d");
   const screen = document.getElementById("screen");
   const startButton = document.getElementById("start-button");
+  const endRestartButton = document.getElementById("end-restart-button");
+  const menuOptions = document.getElementById("menu-options");
+  const levelOptions = document.getElementById("level-options");
+  const instructionsPanel = document.getElementById("instructions-panel");
+  const exitPanel = document.getElementById("exit-panel");
+  const endOptions = document.getElementById("end-options");
   const title = document.getElementById("screen-title");
   const copy = document.getElementById("screen-copy");
   const kicker = document.getElementById("screen-kicker");
@@ -28,12 +34,20 @@
     { x: 396, y: 76, w: 142, h: 62 }, { x: 396, y: 462, w: 142, h: 62 },
     { x: 646, y: 77, w: 106, h: 78 }, { x: 646, y: 445, w: 106, h: 78 }
   ];
+  const plasmaRoutes = [
+    [[30, 200], [115, 200], [155, 240], [215, 240]],
+    [[750, 240], [820, 240], [860, 200], [930, 200]],
+    [[30, 400], [115, 400], [155, 360], [215, 360]],
+    [[750, 360], [820, 360], [860, 400], [930, 400]],
+    [[330, 42], [330, 165], [365, 200]],
+    [[615, 400], [615, 435], [590, 458]]
+  ];
   const keys = new Set();
   const player = { x: 94, y: 300, radius: 12, speed: 205, health: 3, invulnerable: 0 };
   let levelIndex = 0;
   let collected = 0;
   let score = 0;
-  let state = "ready";
+  let state = "menu";
   let levelCells = [];
   let hazards = [];
   let previousTime = 0;
@@ -78,26 +92,49 @@
     state = kind;
     screen.classList.remove("hidden");
     pauseIndicator.hidden = true;
-    if (kind === "ready") {
-      kicker.textContent = "FIELD OPERATIVE // 07";
-      title.innerHTML = "Restore<br><span>the Conduit.</span>";
-      copy.textContent = "The astrolabe is offline. Recover the charge cells and bring each sector relay back to life.";
-      startButton.innerHTML = 'INITIALIZE RUN <span aria-hidden="true">↗</span>';
+    menuOptions.hidden = true;
+    levelOptions.hidden = true;
+    instructionsPanel.hidden = true;
+    exitPanel.hidden = true;
+    endOptions.hidden = true;
+
+    if (kind === "menu") {
+      menuOptions.hidden = false;
+      kicker.textContent = "ORBITAL GRID AUTHORITY // 2189";
+      title.innerHTML = "Conduit<br><span>Astrolabe</span>";
+      copy.textContent = "A dead grid. Three unstable sectors. Bring the orbital substation back online.";
+    } else if (kind === "levels") {
+      levelOptions.hidden = false;
+      kicker.textContent = "MISSION SELECT // 3 SECTORS";
+      title.innerHTML = "Choose your<br><span>drop zone.</span>";
+      copy.textContent = "Each sector holds three charge cells and a path to the astrolabe gate.";
+    } else if (kind === "instructions") {
+      instructionsPanel.hidden = false;
+      kicker.textContent = "FIELD MANUAL // OPERATIVE 07";
+      title.innerHTML = "Know the<br><span>current.</span>";
+      copy.textContent = "Restore each sector before your suit integrity runs out.";
+    } else if (kind === "exit") {
+      exitPanel.hidden = false;
+      kicker.textContent = "END OF TRANSMISSION";
+      title.innerHTML = "Going<br><span>dark.</span>";
+      copy.textContent = "The astrolabe will be here when you're ready.";
     } else if (kind === "gameover") {
+      endOptions.hidden = false;
       kicker.textContent = "SUIT INTEGRITY // CRITICAL";
       title.innerHTML = "Signal<br><span>lost.</span>";
       copy.textContent = `You recovered ${score} field points before the substation went dark. Recalibrate and try again.`;
-      startButton.innerHTML = 'RESTART RUN <span aria-hidden="true">↗</span>';
+      endRestartButton.innerHTML = 'RESTART RUN <span aria-hidden="true">↗</span>';
     } else {
+      endOptions.hidden = false;
       kicker.textContent = "GRID RESTORED // ALL SECTORS ONLINE";
       title.innerHTML = "Power<br><span>restored.</span>";
       copy.textContent = `The conduit is stable. You restored all three sectors with ${score} field points.`;
-      startButton.innerHTML = 'RUN IT AGAIN <span aria-hidden="true">↗</span>';
+      endRestartButton.innerHTML = 'RUN IT AGAIN <span aria-hidden="true">↗</span>';
     }
   }
 
-  function startRun() {
-    levelIndex = 0;
+  function startRun(selectedLevel = 0) {
+    levelIndex = selectedLevel;
     score = 0;
     player.health = 3;
     setupLevel();
@@ -147,6 +184,61 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(31, 31, width - 62, height - 62);
     drawCornerMarks();
+  }
+
+  function pointOnRoute(points, progress) {
+    const segments = [];
+    let totalLength = 0;
+    for (let index = 1; index < points.length; index++) {
+      const start = points[index - 1];
+      const end = points[index];
+      const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+      segments.push({ start, end, length });
+      totalLength += length;
+    }
+
+    let remaining = progress * totalLength;
+    for (const segment of segments) {
+      if (remaining <= segment.length) {
+        const ratio = remaining / segment.length;
+        return [
+          segment.start[0] + (segment.end[0] - segment.start[0]) * ratio,
+          segment.start[1] + (segment.end[1] - segment.start[1]) * ratio
+        ];
+      }
+      remaining -= segment.length;
+    }
+    return points[points.length - 1];
+  }
+
+  function drawPlasma() {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    plasmaRoutes.forEach((route, routeIndex) => {
+      ctx.beginPath();
+      ctx.moveTo(route[0][0], route[0][1]);
+      route.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.strokeStyle = "rgba(77, 227, 213, .22)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 19]);
+      ctx.lineDashOffset = -elapsed * 44;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (let pulse = 0; pulse < 2; pulse++) {
+        const progress = (elapsed * .16 + pulse * .5 + routeIndex * .13) % 1;
+        const [x, y] = pointOnRoute(route, progress);
+        const glow = .5 + Math.sin(elapsed * 8 + pulse + routeIndex) * .35;
+        ctx.globalAlpha = glow;
+        ctx.shadowColor = "#62f2dc";
+        ctx.shadowBlur = 13;
+        ctx.fillStyle = "#a9fff0";
+        ctx.beginPath();
+        ctx.arc(x, y, pulse === 0 ? 2.4 : 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
   }
 
   function drawCable(points, color) {
@@ -301,6 +393,7 @@
 
   function draw() {
     drawBackground();
+    drawPlasma();
     blockers.forEach(drawEquipment);
     drawGate();
     levelCells.forEach(drawCell);
@@ -390,13 +483,24 @@
     requestAnimationFrame(frame);
   }
 
-  startButton.addEventListener("click", startRun);
+  startButton.addEventListener("click", () => startRun(0));
+  endRestartButton.addEventListener("click", () => startRun(0));
+  document.getElementById("level-menu-button").addEventListener("click", () => showScreen("levels"));
+  document.getElementById("instructions-menu-button").addEventListener("click", () => showScreen("instructions"));
+  document.getElementById("exit-menu-button").addEventListener("click", () => showScreen("exit"));
+  document.getElementById("return-menu-button").addEventListener("click", () => showScreen("menu"));
+  document.querySelectorAll("[data-level]").forEach((button) => {
+    button.addEventListener("click", () => startRun(Number(button.dataset.level)));
+  });
+  document.querySelectorAll("[data-back]").forEach((button) => {
+    button.addEventListener("click", () => showScreen("menu"));
+  });
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
     if (key === "r") {
-      startRun();
+      if (["running", "paused", "gameover", "complete"].includes(state)) startRun(0);
       return;
     }
     if (key === "Escape") {
@@ -419,6 +523,6 @@
 
   resizeCanvas();
   setupLevel();
-  showScreen("ready");
+  showScreen("menu");
   requestAnimationFrame(frame);
 })();

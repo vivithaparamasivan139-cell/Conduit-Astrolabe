@@ -41,13 +41,49 @@
 
       <div class="canvas-wrap">
         <canvas id="game-canvas" width="960" height="600" aria-label="Top-down substation game. Use arrow keys or WASD to move."></canvas>
-        <div class="screen" id="screen">
+        <div class="screen" id="screen" aria-live="polite">
           <div class="screen-card">
             <div class="screen-kicker" id="screen-kicker">FIELD OPERATIVE // 07</div>
-            <h1 id="screen-title">Restore<br><span>the Conduit.</span></h1>
-            <p id="screen-copy">The astrolabe is offline. Recover the charge cells and bring each sector relay back to life.</p>
-            <button id="start-button" type="button">INITIALIZE RUN <span aria-hidden="true">↗</span></button>
-            <div class="screen-hint">WASD <i>or</i> ARROW KEYS <span>·</span> MOVE</div>
+            <h1 id="screen-title">Conduit<br><span>Astrolabe</span></h1>
+            <p id="screen-copy">A dead grid. Three unstable sectors. Bring the orbital substation back online.</p>
+
+            <nav class="menu-options" id="menu-options" aria-label="Main menu">
+              <button id="start-button" class="menu-play" type="button">PLAY <span aria-hidden="true">↗</span></button>
+              <button class="menu-option" id="level-menu-button" type="button">LEVEL SELECTION <span aria-hidden="true">01—03</span></button>
+              <button class="menu-option" id="instructions-menu-button" type="button">INSTRUCTIONS <span aria-hidden="true">?</span></button>
+              <button class="menu-option menu-exit" id="exit-menu-button" type="button">EXIT <span aria-hidden="true">↗</span></button>
+            </nav>
+
+            <div class="menu-section" id="level-options" hidden>
+              <div class="section-label">SELECT YOUR DROP ZONE</div>
+              <div class="level-grid">
+                <button class="level-choice" type="button" data-level="0"><span>01</span><b>NORTH ARRAY</b><i>LOW ORBIT</i></button>
+                <button class="level-choice" type="button" data-level="1"><span>02</span><b>ION GALLERY</b><i>RISING FLUX</i></button>
+                <button class="level-choice" type="button" data-level="2"><span>03</span><b>HEART CONDUIT</b><i>CRITICAL</i></button>
+              </div>
+              <button class="back-button" type="button" data-back>← BACK TO MENU</button>
+            </div>
+
+            <div class="menu-section instructions-panel" id="instructions-panel" hidden>
+              <div class="instruction-row"><kbd>W A S D</kbd><span>or arrow keys to navigate</span></div>
+              <div class="instruction-row"><span class="instruction-gem">◇</span><span>Collect all 3 charge cells</span></div>
+              <div class="instruction-row"><span class="instruction-gem">◎</span><span>Reach the astrolabe gate</span></div>
+              <div class="instruction-row"><span class="instruction-warning">!</span><span>Avoid roaming plasma arcs</span></div>
+              <button class="back-button" type="button" data-back>← BACK TO MENU</button>
+            </div>
+
+            <div class="menu-section exit-panel" id="exit-panel" hidden>
+              <div class="exit-message">FIELD LINK DISCONNECTED</div>
+              <p>You can close this tab to leave the substation. Your signal will remain on standby.</p>
+              <button class="back-button" type="button" data-back>← RETURN TO MENU</button>
+            </div>
+
+            <div class="menu-section end-options" id="end-options" hidden>
+              <button class="menu-play" id="end-restart-button" type="button">PLAY AGAIN <span aria-hidden="true">↗</span></button>
+              <button class="back-button" id="return-menu-button" type="button">← MAIN MENU</button>
+            </div>
+
+            <div class="screen-hint" id="screen-hint">SUBSTATION 07 <span>·</span> GRID AUTHORITY</div>
           </div>
         </div>
         <div class="toast" id="toast" aria-live="polite"></div>

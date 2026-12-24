@@ -1,0 +1,424 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+  const screen = document.getElementById("screen");
+  const startButton = document.getElementById("start-button");
+  const title = document.getElementById("screen-title");
+  const copy = document.getElementById("screen-copy");
+  const kicker = document.getElementById("screen-kicker");
+  const levelValue = document.getElementById("level-value");
+  const healthValue = document.getElementById("health-value");
+  const scoreValue = document.getElementById("score-value");
+  const cellMeter = document.getElementById("cell-meter");
+  const objectiveText = document.getElementById("objective-text");
+  const toast = document.getElementById("toast");
+  const pauseIndicator = document.getElementById("pause-indicator");
+  const width = canvas.width;
+  const height = canvas.height;
+
+  const levels = [
+    { name: "NORTH ARRAY", tint: "#6ce3d0", cells: [[170, 170], [575, 500], [580, 170]], hazards: [{ x: 360, y: 290, min: 310, max: 660, speed: 76 }] },
+    { name: "ION GALLERY", tint: "#74c8ee", cells: [[180, 465], [575, 170], [740, 410]], hazards: [{ x: 470, y: 245, min: 330, max: 720, speed: 100 }, { x: 430, y: 390, min: 270, max: 650, speed: -83 }] },
+    { name: "HEART CONDUIT", tint: "#e5ba79", cells: [[160, 300], [580, 170], [575, 500]], hazards: [{ x: 430, y: 215, min: 300, max: 700, speed: 117 }, { x: 550, y: 385, min: 300, max: 710, speed: -104 }] }
+  ];
+  const blockers = [
+    { x: 198, y: 76, w: 118, h: 82 }, { x: 198, y: 442, w: 118, h: 82 },
+    { x: 396, y: 76, w: 142, h: 62 }, { x: 396, y: 462, w: 142, h: 62 },
+    { x: 646, y: 77, w: 106, h: 78 }, { x: 646, y: 445, w: 106, h: 78 }
+  ];
+  const keys = new Set();
+  const player = { x: 94, y: 300, radius: 12, speed: 205, health: 3, invulnerable: 0 };
+  let levelIndex = 0;
+  let collected = 0;
+  let score = 0;
+  let state = "ready";
+  let levelCells = [];
+  let hazards = [];
+  let previousTime = 0;
+  let elapsed = 0;
+  let toastTimer = 0;
+
+  function resizeCanvas() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+
+  function setupLevel() {
+    const level = levels[levelIndex];
+    levelCells = level.cells.map(([x, y], index) => ({ x, y, phase: index * 1.8, collected: false }));
+    hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
+    collected = 0;
+    player.x = 94;
+    player.y = 300;
+    player.invulnerable = 0;
+    updateHud();
+  }
+
+  function updateHud() {
+    levelValue.innerHTML = `${String(levelIndex + 1).padStart(2, "0")} <span>/ 03</span>`;
+    healthValue.textContent = `${"♥ ".repeat(Math.max(0, player.health))}`.trim() || "—";
+    healthValue.classList.toggle("low", player.health === 1);
+    scoreValue.textContent = String(score).padStart(4, "0");
+    cellMeter.setAttribute("aria-label", `${collected} of 3 charge cells collected`);
+    cellMeter.querySelectorAll(".meter-cell").forEach((cell, index) => cell.classList.toggle("filled", index < collected));
+    objectiveText.textContent = collected === 3 ? "REACH THE ASTROLABE GATE" : `COLLECT ${3 - collected} CHARGE CELL${3 - collected === 1 ? "" : "S"}`;
+  }
+
+  function showToast(message) {
+    toast.textContent = message;
+    toast.classList.add("visible");
+    toastTimer = 1.5;
+  }
+
+  function showScreen(kind) {
+    state = kind;
+    screen.classList.remove("hidden");
+    pauseIndicator.hidden = true;
+    if (kind === "ready") {
+      kicker.textContent = "FIELD OPERATIVE // 07";
+      title.innerHTML = "Restore<br><span>the Conduit.</span>";
+      copy.textContent = "The astrolabe is offline. Recover the charge cells and bring each sector relay back to life.";
+      startButton.innerHTML = 'INITIALIZE RUN <span aria-hidden="true">↗</span>';
+    } else if (kind === "gameover") {
+      kicker.textContent = "SUIT INTEGRITY // CRITICAL";
+      title.innerHTML = "Signal<br><span>lost.</span>";
+      copy.textContent = `You recovered ${score} field points before the substation went dark. Recalibrate and try again.`;
+      startButton.innerHTML = 'RESTART RUN <span aria-hidden="true">↗</span>';
+    } else {
+      kicker.textContent = "GRID RESTORED // ALL SECTORS ONLINE";
+      title.innerHTML = "Power<br><span>restored.</span>";
+      copy.textContent = `The conduit is stable. You restored all three sectors with ${score} field points.`;
+      startButton.innerHTML = 'RUN IT AGAIN <span aria-hidden="true">↗</span>';
+    }
+  }
+
+  function startRun() {
+    levelIndex = 0;
+    score = 0;
+    player.health = 3;
+    setupLevel();
+    screen.classList.add("hidden");
+    state = "running";
+    showToast("SECTOR 01 // NORTH ARRAY");
+  }
+
+  function roundRect(x, y, w, h, radius) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+  }
+
+  function drawBackground() {
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, "#0b1c28");
+    gradient.addColorStop(.52, "#0a1924");
+    gradient.addColorStop(1, "#101c26");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = "rgba(110, 169, 181, .055)";
+    ctx.lineWidth = 1;
+    for (let x = 20; x < width; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+    }
+    for (let y = 20; y < height; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(103, 210, 199, .16)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 10]);
+    ctx.beginPath(); ctx.moveTo(42, 300); ctx.lineTo(905, 300); ctx.stroke();
+    ctx.setLineDash([]);
+
+    drawCable([[30, 200], [115, 200], [155, 240], [215, 240]], "#42a9b5");
+    drawCable([[750, 240], [820, 240], [860, 200], [930, 200]], "#42a9b5");
+    drawCable([[30, 400], [115, 400], [155, 360], [215, 360]], "#42a9b5");
+    drawCable([[750, 360], [820, 360], [860, 400], [930, 400]], "#42a9b5");
+    drawCable([[330, 42], [330, 165], [365, 200]], "#2c7482");
+    drawCable([[615, 400], [615, 435], [590, 458]], "#2c7482");
+
+    ctx.strokeStyle = "rgba(111, 145, 151, .35)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(21, 21, width - 42, height - 42);
+    ctx.strokeStyle = "rgba(119, 191, 194, .25)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(31, 31, width - 62, height - 62);
+    drawCornerMarks();
+  }
+
+  function drawCable(points, color) {
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    points.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    points.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.strokeStyle = "rgba(126, 234, 224, .28)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function drawCornerMarks() {
+    ctx.strokeStyle = "rgba(103, 226, 211, .68)";
+    ctx.lineWidth = 2;
+    [[21, 21, 1, 1], [939, 21, -1, 1], [21, 579, 1, -1], [939, 579, -1, -1]].forEach(([x, y, dx, dy]) => {
+      ctx.beginPath(); ctx.moveTo(x, y + dy * 15); ctx.lineTo(x, y); ctx.lineTo(x + dx * 15, y); ctx.stroke();
+    });
+  }
+
+  function drawEquipment(item, index) {
+    const { x, y, w, h } = item;
+    ctx.save();
+    ctx.shadowColor = "rgba(49, 194, 193, .11)";
+    ctx.shadowBlur = 12;
+    roundRect(x, y, w, h, 5);
+    ctx.fillStyle = "#132b35";
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(118, 198, 196, .36)";
+    ctx.lineWidth = 1;
+    roundRect(x, y, w, h, 5);
+    ctx.stroke();
+
+    ctx.fillStyle = "#1c3a43";
+    roundRect(x + 9, y + 9, w - 18, h - 18, 3);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(131, 215, 206, .15)";
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(92, 176, 178, .24)";
+    for (let line = 1; line <= 3; line++) {
+      ctx.beginPath();
+      ctx.moveTo(x + 18, y + line * (h / 4));
+      ctx.lineTo(x + w - 18, y + line * (h / 4));
+      ctx.stroke();
+    }
+    ctx.fillStyle = levels[levelIndex].tint;
+    ctx.globalAlpha = .68 + Math.sin(elapsed * 2 + index) * .16;
+    ctx.fillRect(x + 14, y + 13, 4, 4);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#a9c7c7";
+    ctx.font = "8px monospace";
+    ctx.fillText(`TX-${String(index + 1).padStart(2, "0")}`, x + 24, y + 19);
+    ctx.restore();
+  }
+
+  function drawGate() {
+    const active = collected === 3;
+    const pulse = .5 + Math.sin(elapsed * 3) * .5;
+    ctx.save();
+    ctx.translate(876, 300);
+    ctx.strokeStyle = active ? `rgba(108, 227, 208, ${.55 + pulse * .4})` : "rgba(122, 147, 155, .35)";
+    ctx.lineWidth = 3;
+    ctx.shadowColor = active ? "#63dfcd" : "transparent";
+    ctx.shadowBlur = active ? 18 + pulse * 10 : 0;
+    ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = active ? `rgba(93, 224, 206, ${.08 + pulse * .1})` : "rgba(137, 159, 163, .04)";
+    ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = active ? "#a5f2e3" : "#7f969d";
+    ctx.font = "9px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(active ? "OPEN" : "LOCKED", 876, 347);
+    ctx.textAlign = "left";
+  }
+
+  function drawCell(cell) {
+    if (cell.collected) return;
+    const bob = Math.sin(elapsed * 3 + cell.phase) * 4;
+    const x = cell.x;
+    const y = cell.y + bob;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(elapsed * .8 + cell.phase);
+    ctx.shadowColor = levels[levelIndex].tint;
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = levels[levelIndex].tint;
+    ctx.globalAlpha = .8 + Math.sin(elapsed * 4 + cell.phase) * .15;
+    ctx.beginPath();
+    ctx.moveTo(0, -11); ctx.lineTo(8, -4); ctx.lineTo(8, 4); ctx.lineTo(0, 11); ctx.lineTo(-8, 4); ctx.lineTo(-8, -4); ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#eafff8";
+    ctx.fillRect(-2, -4, 4, 8);
+    ctx.restore();
+  }
+
+  function drawHazard(hazard) {
+    const x = hazard.x;
+    ctx.save();
+    ctx.strokeStyle = "rgba(244, 136, 108, .22)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(hazard.min - 20, hazard.y); ctx.lineTo(hazard.max + 20, hazard.y); ctx.stroke();
+    ctx.shadowColor = "#ff8c70";
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = "#ff9276";
+    ctx.beginPath(); ctx.arc(x, hazard.y, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffe4ca";
+    ctx.beginPath(); ctx.arc(x, hazard.y, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(255, 151, 119, .55)";
+    ctx.beginPath(); ctx.arc(x, hazard.y, 13 + Math.sin(elapsed * 6 + hazard.phase) * 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlayer() {
+    if (player.invulnerable > 0 && Math.floor(elapsed * 14) % 2 === 0) return;
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.shadowColor = "#78eddb";
+    ctx.shadowBlur = 17;
+    ctx.fillStyle = "#d7fff1";
+    ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#2ba99c";
+    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#e5fff7";
+    ctx.beginPath(); ctx.arc(2, -2, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(112, 235, 213, .6)";
+    ctx.beginPath(); ctx.arc(0, 0, 17 + Math.sin(elapsed * 4) * 1.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLabels() {
+    ctx.fillStyle = "rgba(180, 214, 212, .55)";
+    ctx.font = "9px monospace";
+    ctx.fillText(levels[levelIndex].name, 47, 54);
+    ctx.textAlign = "right";
+    ctx.fillText(`GRID STABILITY  ${Math.max(14, 100 - levelIndex * 12 - (3 - player.health) * 8)}%`, 913, 54);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(117, 153, 160, .45)";
+    ctx.font = "8px monospace";
+    ctx.fillText("AUXILIARY POWER ROUTE  //  AUTHORIZED PERSONNEL ONLY", 48, 562);
+  }
+
+  function draw() {
+    drawBackground();
+    blockers.forEach(drawEquipment);
+    drawGate();
+    levelCells.forEach(drawCell);
+    hazards.forEach(drawHazard);
+    drawPlayer();
+    drawLabels();
+  }
+
+  function circleHitsRect(x, y, radius, rect) {
+    const nearestX = Math.max(rect.x, Math.min(x, rect.x + rect.w));
+    const nearestY = Math.max(rect.y, Math.min(y, rect.y + rect.h));
+    const dx = x - nearestX;
+    const dy = y - nearestY;
+    return dx * dx + dy * dy < radius * radius;
+  }
+
+  function movePlayer(dx, dy) {
+    const nextX = Math.max(43, Math.min(917, player.x + dx));
+    if (!blockers.some((rect) => circleHitsRect(nextX, player.y, player.radius, rect))) player.x = nextX;
+    const nextY = Math.max(43, Math.min(557, player.y + dy));
+    if (!blockers.some((rect) => circleHitsRect(player.x, nextY, player.radius, rect))) player.y = nextY;
+  }
+
+  function update(delta) {
+    elapsed += delta;
+    if (toastTimer > 0) {
+      toastTimer -= delta;
+      if (toastTimer <= 0) toast.classList.remove("visible");
+    }
+    if (state !== "running") return;
+
+    let horizontal = Number(keys.has("ArrowRight") || keys.has("d")) - Number(keys.has("ArrowLeft") || keys.has("a"));
+    let vertical = Number(keys.has("ArrowDown") || keys.has("s")) - Number(keys.has("ArrowUp") || keys.has("w"));
+    if (horizontal && vertical) {
+      horizontal *= Math.SQRT1_2;
+      vertical *= Math.SQRT1_2;
+    }
+    movePlayer(horizontal * player.speed * delta, vertical * player.speed * delta);
+
+    hazards.forEach((hazard) => {
+      hazard.x += hazard.speed * delta;
+      if (hazard.x < hazard.min || hazard.x > hazard.max) {
+        hazard.x = Math.max(hazard.min, Math.min(hazard.max, hazard.x));
+        hazard.speed *= -1;
+      }
+      if (player.invulnerable <= 0 && Math.hypot(player.x - hazard.x, player.y - hazard.y) < player.radius + 9) {
+        player.health--;
+        player.invulnerable = 1.25;
+        player.x = 94;
+        player.y = 300;
+        score = Math.max(0, score - 50);
+        updateHud();
+        showToast("ARC DISCHARGE // -50");
+        if (player.health <= 0) showScreen("gameover");
+      }
+    });
+    player.invulnerable = Math.max(0, player.invulnerable - delta);
+
+    levelCells.forEach((cell) => {
+      if (!cell.collected && Math.hypot(player.x - cell.x, player.y - cell.y) < 24) {
+        cell.collected = true;
+        collected++;
+        score += 100;
+        updateHud();
+        showToast(`CHARGE CELL ${collected} / 3 // +100`);
+      }
+    });
+
+    if (collected === 3 && Math.hypot(player.x - 876, player.y - 300) < 39) {
+      score += 250;
+      if (levelIndex === levels.length - 1) {
+        updateHud();
+        showScreen("complete");
+      } else {
+        levelIndex++;
+        setupLevel();
+        showToast(`SECTOR 0${levelIndex + 1} // ${levels[levelIndex].name}`);
+      }
+    }
+  }
+
+  function frame(time) {
+    const delta = Math.min((time - previousTime) / 1000 || 0, .04);
+    previousTime = time;
+    update(delta);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  startButton.addEventListener("click", startRun);
+  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("keydown", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
+    if (key === "r") {
+      startRun();
+      return;
+    }
+    if (key === "Escape") {
+      if (state === "running") {
+        state = "paused";
+        pauseIndicator.hidden = false;
+      } else if (state === "paused") {
+        state = "running";
+        pauseIndicator.hidden = true;
+      }
+      return;
+    }
+    keys.add(key);
+  });
+  window.addEventListener("keyup", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    keys.delete(key);
+  });
+  window.addEventListener("blur", () => keys.clear());
+
+  resizeCanvas();
+  setupLevel();
+  showScreen("ready");
+  requestAnimationFrame(frame);
+})();

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07101b">
+  <title>Conduit Astrolabe</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Conduit Astrolabe home">
+        <span class="brand-mark" aria-hidden="true">✳</span>
+        <span>CONDUIT <b>ASTROLABE</b></span>
+      </a>
+      <div class="system-status"><span class="status-light"></span> SUBSTATION 07 <span class="status-divider">/</span> ONLINE</div>
+    </header>
+
+    <section class="game-panel" aria-label="Conduit Astrolabe game">
+      <div class="hud">
+        <div class="hud-item level-readout">
+          <span class="hud-label">SECTOR</span>
+          <strong id="level-value">01 <span>/ 03</span></strong>
+        </div>
+        <div class="hud-item objective-readout">
+          <span class="hud-label">CHARGE CELLS</span>
+          <div class="cell-meter" id="cell-meter" aria-label="0 of 3 charge cells collected">
+            <span class="meter-cell"></span><span class="meter-cell"></span><span class="meter-cell"></span>
+          </div>
+        </div>
+        <div class="hud-item health-readout">
+          <span class="hud-label">SUIT INTEGRITY</span>
+          <strong id="health-value" class="health-value">♥ ♥ ♥</strong>
+        </div>
+        <div class="hud-item score-readout">
+          <span class="hud-label">FIELD SCORE</span>
+          <strong id="score-value">0000</strong>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="game-canvas" width="960" height="600" aria-label="Top-down substation game. Use arrow keys or WASD to move."></canvas>
+        <div class="screen" id="screen">
+          <div class="screen-card">
+            <div class="screen-kicker" id="screen-kicker">FIELD OPERATIVE // 07</div>
+            <h1 id="screen-title">Restore<br><span>the Conduit.</span></h1>
+            <p id="screen-copy">The astrolabe is offline. Recover the charge cells and bring each sector relay back to life.</p>
+            <button id="start-button" type="button">INITIALIZE RUN <span aria-hidden="true">↗</span></button>
+            <div class="screen-hint">WASD <i>or</i> ARROW KEYS <span>·</span> MOVE</div>
+          </div>
+        </div>
+        <div class="toast" id="toast" aria-live="polite"></div>
+        <div class="pause-indicator" id="pause-indicator" hidden>PAUSED <span>·</span> PRESS ESC TO RESUME</div>
+      </div>
+
+      <footer class="game-footer">
+        <div class="objective"><span class="objective-dot"></span><span id="objective-text">COLLECT 3 CHARGE CELLS</span></div>
+        <div class="footer-controls"><kbd>ESC</kbd> PAUSE <span class="footer-divider">/</span> <kbd>R</kbd> RESTART</div>
+      </footer>
+    </section>
+
+    <div class="bottomline">
+      <span>ORBITAL GRID AUTHORITY <span class="bottomline-dim">© 2189</span></span>
+      <span>POWER THE WAY FORWARD <span class="bottomline-dim">◆</span></span>
+    </div>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>

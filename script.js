@@ -6,6 +6,7 @@
   const screen = document.getElementById("screen");
   const startButton = document.getElementById("start-button");
   const endRestartButton = document.getElementById("end-restart-button");
+  const retryLevelButton = document.getElementById("retry-level-button");
   const menuOptions = document.getElementById("menu-options");
   const levelOptions = document.getElementById("level-options");
   const instructionsPanel = document.getElementById("instructions-panel");
@@ -131,6 +132,7 @@
   let levelVictoryRecorded = false;
   let currentLevelRating = null;
   let levelStartDawnSeconds = runDuration;
+  let levelStartScore = 0;
   let state = "menu";
   let levelCells = [];
   let stations = [];
@@ -321,6 +323,7 @@
     levelVictoryRecorded = false;
     currentLevelRating = null;
     levelStartDawnSeconds = dawnSeconds;
+    levelStartScore = score;
     selectedBlock = -1;
     draggingBlock = -1;
     blockMode = false;
@@ -453,21 +456,21 @@
     } else if (kind === "gameover") {
       endOptions.hidden = false;
       kicker.textContent = "SUIT INTEGRITY // CRITICAL";
-      title.innerHTML = "Signal<br><span>lost.</span>";
-      copy.textContent = `You recovered ${score} field points before the substation went dark. Recalibrate and try again.`;
+      title.innerHTML = "Critical<br><span>failure.</span>";
+      copy.textContent = `A critical electrical hazard depleted your suit. ${score} field points recovered. Restart the run or retry this level.`;
       endRestartButton.innerHTML = 'RESTART RUN <span aria-hidden="true">↗</span>';
     } else if (kind === "dawn") {
       endOptions.hidden = false;
       kicker.textContent = "DAWN CYCLE // GRID LOST";
       title.innerHTML = "Night<br><span>is over.</span>";
-      copy.textContent = `The star window closed with ${score} field points secured. Restart to try again before dawn.`;
+      copy.textContent = `Dawn arrived before both star targets were aligned. ${score} field points secured. Restart the run or retry this level.`;
       endRestartButton.innerHTML = 'RESTART RUN <span aria-hidden="true">↗</span>';
     } else if (kind === "victory") {
       victoryOptions.hidden = false;
       continueButton.hidden = false;
       kicker.textContent = `LEVEL ${levelIndex + 1} // STARLOCK COMPLETE`;
       title.innerHTML = `LEVEL ${levelIndex + 1}<br><span>VICTORY</span>`;
-      copy.textContent = "All three star bearings triangulated. The polarity bridge held and the conduit is stable.";
+      copy.textContent = "Both star targets are fully triangulated before dawn. The relay network is stable.";
       victoryScoreValue.textContent = String(score).padStart(4, "0");
       renderLevelRating(currentLevelRating);
     } else if (kind === "level-two-victory") {
@@ -475,7 +478,7 @@
       continueButton.hidden = true;
       kicker.textContent = "LEVEL 2 // MISSION COMPLETE";
       title.innerHTML = "LEVEL 2<br><span>VICTORY</span>";
-      copy.textContent = "Both relay lanes are stable. Both star targets are aligned, and the voltage surges were survived.";
+      copy.textContent = "Both star targets are fully triangulated before dawn. Level 2 is complete.";
       victoryScoreValue.textContent = String(score).padStart(4, "0");
       renderLevelRating(currentLevelRating);
     } else {
@@ -499,6 +502,18 @@
     screen.classList.add("hidden");
     state = "running";
     showToast(`SECTOR 0${levelIndex + 1} // ${levels[levelIndex].name}`);
+  }
+
+  function retryCurrentLevel() {
+    score = levelStartScore;
+    player.health = 3;
+    dawnSeconds = runDuration;
+    updateDawnDisplay();
+    levelStarRatings[levelIndex] = 0;
+    setupLevel();
+    screen.classList.add("hidden");
+    state = "running";
+    showToast(`RETRY // LEVEL 0${levelIndex + 1}`);
   }
 
   function continueLevel() {
@@ -1398,9 +1413,7 @@
   }
 
   function checkLevelVictory() {
-    if (levelVictoryRecorded || !bridgeActive || !ringsAligned() || !["running", "astrolabe"].includes(state)) return;
-    if (collected !== 3 || !stations.every((station) => station.activated)) return;
-    if (Math.hypot(player.x - 876, player.y - 300) >= 39) return;
+    if (levelVictoryRecorded || !ringsAligned() || dawnSeconds <= 0 || !["running", "astrolabe"].includes(state)) return;
     levelVictoryRecorded = true;
     currentLevelRating = calculateLevelRating();
     levelStarRatings[levelIndex] = currentLevelRating.stars;
@@ -1563,7 +1576,8 @@
   }, true);
   startButton.addEventListener("click", () => startRun(0));
   endRestartButton.addEventListener("click", () => startRun(0));
-  document.getElementById("victory-restart-button").addEventListener("click", () => startRun(0));
+  document.getElementById("victory-restart-button").addEventListener("click", retryCurrentLevel);
+  retryLevelButton.addEventListener("click", retryCurrentLevel);
   document.getElementById("continue-button").addEventListener("click", continueLevel);
   document.getElementById("level-menu-button").addEventListener("click", () => showScreen("levels"));
   document.getElementById("instructions-menu-button").addEventListener("click", () => showScreen("instructions"));
@@ -1612,7 +1626,9 @@
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
     if (astrolabeOpen) {
-      if (key === "Escape") {
+      if (key === "r") {
+        startRun(0);
+      } else if (key === "Escape") {
         closeAstrolabe();
       } else if (key === "ArrowLeft" || key === "a") {
         rotateRing(selectedRing, -2);
@@ -1648,7 +1664,7 @@
       return;
     }
     if (key === "r") {
-      if (["running", "paused", "gameover", "complete"].includes(state)) startRun(0);
+      if (["running", "paused", "gameover", "dawn", "victory", "level-two-victory", "complete"].includes(state)) startRun(0);
       return;
     }
     if (key === "Escape") {

@@ -79,10 +79,20 @@ body::before {
   min-height: 77px;
   padding: 13px 25px;
   border-bottom: 1px solid var(--line);
-  gap: 20px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 14px;
 }
 
-.hud-item { display: flex; flex-direction: column; gap: 7px; }
+.hud-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(143, 181, 190, .12);
+}
+.hud-item:first-child { padding-left: 0; border-left: 0; }
 .hud-label { color: #73848e; font-size: 9px; }
 .hud strong { color: #e3eeee; font-size: 15px; font-weight: 500; letter-spacing: .04em; }
 .hud strong span { color: #647783; font-size: 11px; }
@@ -99,6 +109,8 @@ body::before {
 .dawn-readout.critical strong { color: #ff5d56; text-shadow: 0 0 14px rgba(255, 70, 62, .75); }
 .target-readout strong { display: grid; gap: 2px; font: 8px var(--mono); }
 .target-readout i { color: #9dcac1; font-style: normal; }
+.polarity-readout strong { color: #edb4d8; font: 8px var(--mono); }
+.polarity-readout.complete strong { color: #a7ffd3; text-shadow: 0 0 9px rgba(120, 255, 207, .6); }
 .surge-readout strong { color: #81d9c7; font: 8px var(--mono); }
 .surge-readout.warning strong { color: #ffd18a; text-shadow: 0 0 9px rgba(255, 196, 92, .55); }
 .surge-readout.active strong { color: #ff9b82; text-shadow: 0 0 10px rgba(255, 104, 82, .7); animation: pulse .45s infinite alternate; }
@@ -474,7 +486,14 @@ kbd { padding: 3px 5px; border: 1px solid #33454e; border-radius: 2px; color: #b
   .system-status { font-size: 8px; gap: 6px; }
   .brand { gap: 6px; font-size: 9px; letter-spacing: .1em; }
   .brand-mark { font-size: 20px; }
-  .hud { min-height: 65px; padding: 10px 12px; gap: 8px; }
+  .hud {
+    min-height: 65px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 10px 12px;
+    gap: 7px 5px;
+  }
+  .hud-item { padding-left: 5px; }
+  .hud-item:nth-child(4n + 1) { padding-left: 0; border-left: 0; }
   .hud-label { font-size: 7px; }
   .hud strong { font-size: 12px; }
   .hud strong span { font-size: 9px; }

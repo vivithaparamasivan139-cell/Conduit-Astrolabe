@@ -21,6 +21,8 @@
   const dawnReadout = document.querySelector(".dawn-readout");
   const relayProgress = document.getElementById("relay-progress");
   const starProgress = document.getElementById("star-progress");
+  const polarityStatus = document.getElementById("polarity-status");
+  const polarityReadout = document.getElementById("polarity-readout");
   const surgeReadout = document.getElementById("surge-readout");
   const surgeStatus = document.getElementById("surge-status");
   const cellMeter = document.getElementById("cell-meter");
@@ -204,6 +206,8 @@
       : `TRIANGULATE STAR TARGETS ${alignedMechanismCount()} / ${mechanisms.length}`;
     relayProgress.textContent = `${relayLanes.filter((lane) => lane.bridgeActive).length} / ${relayLanes.length} RELAYS`;
     starProgress.textContent = `${alignedMechanismCount()} / ${mechanisms.length} STARLOCKS`;
+    polarityStatus.textContent = relayLanes.map((lane) => `${lane.label.slice(-1)}${lane.pairsComplete}/${lane.pairsRequired}`).join(" · ");
+    polarityReadout.classList.toggle("complete", relayLanes.every((lane) => lane.bridgeActive));
   }
 
   function updateDawnDisplay() {

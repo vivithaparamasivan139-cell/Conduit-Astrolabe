@@ -29,6 +29,7 @@
   const alignmentSummary = document.getElementById("alignment-summary");
   const alignmentStatus = document.getElementById("alignment-status");
   const alignmentCount = document.getElementById("alignment-count");
+  const targetProgress = document.getElementById("target-progress");
   const pauseIndicator = document.getElementById("pause-indicator");
   const triangulationOverlay = document.getElementById("triangulation-overlay");
   const starTriangle = document.getElementById("star-triangle");
@@ -38,9 +39,9 @@
   const height = canvas.height;
 
   const levels = [
-    { name: "NORTH ARRAY", tint: "#6ce3d0", starTargets: [46, 173, 318], cells: [[170, 170], [575, 500], [580, 170]], hazards: [{ x: 360, y: 290, min: 310, max: 660, speed: 76 }], astrolabe: [480, 340] },
-    { name: "ION GALLERY", tint: "#74c8ee", starTargets: [118, 251, 26], cells: [[180, 465], [575, 180], [850, 405]], hazards: [{ x: 470, y: 245, min: 330, max: 720, speed: 100 }, { x: 430, y: 390, min: 270, max: 650, speed: -83 }], stations: [[150, 170], [425, 350], [850, 170]], blockStarts: [{ x: 300, y: 205, polarity: 1 }, { x: 700, y: 390, polarity: -1 }], astrolabe: [480, 190] },
-    { name: "HEART CONDUIT", tint: "#e5ba79", starTargets: [224, 72, 151], cells: [[160, 300], [580, 170], [575, 500]], hazards: [{ x: 430, y: 215, min: 300, max: 700, speed: 117 }, { x: 550, y: 385, min: 300, max: 710, speed: -104 }], astrolabe: [480, 340] }
+    { name: "NORTH ARRAY", tint: "#6ce3d0", starTargets: [[46, 173, 318], [82, 201, 327]], cells: [[170, 170], [575, 500], [580, 170]], hazards: [{ x: 360, y: 290, min: 310, max: 660, speed: 76 }], astrolabe: [480, 340] },
+    { name: "ION GALLERY", tint: "#74c8ee", starTargets: [[118, 251, 26], [156, 286, 42]], cells: [[180, 465], [575, 180], [850, 405]], hazards: [{ x: 470, y: 245, min: 330, max: 720, speed: 100 }, { x: 430, y: 390, min: 270, max: 650, speed: -83 }], stations: [[150, 170], [425, 350], [850, 170]], blockStarts: [{ x: 300, y: 205, polarity: 1 }, { x: 700, y: 390, polarity: -1 }], astrolabe: [480, 190] },
+    { name: "HEART CONDUIT", tint: "#e5ba79", starTargets: [[224, 72, 151], [270, 116, 194]], cells: [[160, 300], [580, 170], [575, 500]], hazards: [{ x: 430, y: 215, min: 300, max: 700, speed: 117 }, { x: 550, y: 385, min: 300, max: 710, speed: -104 }], astrolabe: [480, 340] }
   ];
   const blockers = [
     { x: 198, y: 76, w: 118, h: 82 }, { x: 198, y: 442, w: 118, h: 82 },
@@ -76,11 +77,14 @@
     { x: 300, y: 340, polarity: 1 },
     { x: 700, y: 340, polarity: -1 }
   ];
-  const ringAngles = [18, 132, 294];
-  const initialRingAngles = [18, 132, 294];
+  const ringAngles = [[18, 132, 294], [30, 110, 220]];
+  const initialRingAngles = [[18, 132, 294], [30, 110, 220]];
   const ringSizes = [.96, .76, .55];
   const ringTilts = [67, 54, 38];
-  const starNames = ["POLAR", "VEGA", "SIRIUS"];
+  const mechanisms = [
+    { name: "POLAR LOCK", stars: ["POLAR", "VEGA", "SIRIUS"] },
+    { name: "CYGNUS LOCK", stars: ["DENEB", "RIGEL", "ALTAIR"] }
+  ];
   const alignmentTolerance = 7;
   const runDuration = 180;
   const keys = new Set();
@@ -94,6 +98,7 @@
   let plasmaBlocks = [];
   let hazards = [];
   let selectedRing = 0;
+  let selectedMechanism = 0;
   let selectedBlock = -1;
   let draggingRing = null;
   let draggingBlock = -1;
@@ -101,7 +106,7 @@
   let astrolabeOpen = false;
   let blockMode = false;
   let bridgeActive = false;
-  let alignmentRewarded = false;
+  let alignmentRewarded = [false, false];
   let dawnSeconds = runDuration;
   let previousTime = 0;
   let elapsed = 0;
@@ -116,7 +121,9 @@
 
   function setupLevel() {
     const level = levels[levelIndex];
-    ringAngles.splice(0, ringAngles.length, ...initialRingAngles);
+    ringAngles.forEach((angles, index) => angles.splice(0, angles.length, ...initialRingAngles[index]));
+    selectedMechanism = 0;
+    astrolabeModel.classList.remove("mechanism-secondary");
     levelCells = level.cells.map(([x, y], index) => ({ x, y, phase: index * 1.8, collected: false }));
     stations = (level.stations || stationLocations).map(([x, y], index) => ({ x, y, index, activated: false }));
     plasmaBlocks = (level.blockStarts || plasmaBlockStarts).map((block) => ({ ...block }));
@@ -129,7 +136,7 @@
     player.x = 94;
     player.y = 300;
     player.invulnerable = 0;
-    alignmentRewarded = false;
+    alignmentRewarded = [false, false];
     updateHud();
     updateRingReadouts();
   }
@@ -139,14 +146,19 @@
     return Math.min(difference, 360 - difference);
   }
 
-  function alignedRingCount() {
-    return ringAngles.reduce((count, angle, index) => {
-      return count + Number(angleDistance(angle, levels[levelIndex].starTargets[index]) <= alignmentTolerance);
+  function alignedRingCount(mechanismIndex = selectedMechanism) {
+    const targets = levels[levelIndex].starTargets[mechanismIndex];
+    return ringAngles[mechanismIndex].reduce((count, angle, index) => {
+      return count + Number(angleDistance(angle, targets[index]) <= alignmentTolerance);
     }, 0);
   }
 
+  function alignedMechanismCount() {
+    return mechanisms.reduce((count, _, index) => count + Number(alignedRingCount(index) === ringAngles[index].length), 0);
+  }
+
   function ringsAligned() {
-    return alignedRingCount() === ringAngles.length;
+    return alignedMechanismCount() === mechanisms.length;
   }
 
   function updateHud() {
@@ -158,7 +170,7 @@
     cellMeter.querySelectorAll(".meter-cell").forEach((cell, index) => cell.classList.toggle("filled", index < collected));
     objectiveText.textContent = !bridgeActive
       ? "PAIR + / - PLASMA BLOCKS"
-      : `TRIANGULATE STAR BEARINGS ${alignedRingCount()} / 3`;
+      : `TRIANGULATE STAR TARGETS ${alignedMechanismCount()} / ${mechanisms.length}`;
   }
 
   function updateDawnDisplay() {
@@ -196,12 +208,12 @@
       levelOptions.hidden = false;
       kicker.textContent = "MISSION SELECT // 3 SECTORS";
       title.innerHTML = "Choose your<br><span>drop zone.</span>";
-      copy.textContent = "Relay trenches shift with each sector. Pair the plasma blocks and triangulate three star bearings before dawn.";
+      copy.textContent = "Relay trenches shift with each sector. Pair the plasma blocks and triangulate both independent star-bearing targets before dawn.";
     } else if (kind === "instructions") {
       instructionsPanel.hidden = false;
       kicker.textContent = "FIELD MANUAL // OPERATIVE 07";
       title.innerHTML = "Know the<br><span>current.</span>";
-      copy.textContent = "Move the polarity blocks, open the astrolabe, and align each bearing before dawn.";
+      copy.textContent = "Move the polarity blocks, open the astrolabe, switch between the Polar and Cygnus mechanisms, and align both star-bearing targets before dawn.";
     } else if (kind === "exit") {
       exitPanel.hidden = false;
       kicker.textContent = "END OF TRANSMISSION";
@@ -514,15 +526,17 @@
 
   function drawWorldAstrolabe() {
     const [x, y] = levels[levelIndex].astrolabe;
+    const activeAngles = ringAngles[selectedMechanism];
+    const activeTargets = levels[levelIndex].starTargets[selectedMechanism];
     ctx.save();
     ctx.translate(x, y);
     ctx.shadowColor = "#64e8d0";
     ctx.shadowBlur = 12;
     [30, 23, 16].forEach((radius, index) => {
       ctx.save();
-      ctx.rotate(ringAngles[index] * Math.PI / 180);
+      ctx.rotate(activeAngles[index] * Math.PI / 180);
       ctx.scale(1, .42 + index * .08);
-      const aligned = angleDistance(ringAngles[index], levels[levelIndex].starTargets[index]) <= alignmentTolerance;
+      const aligned = angleDistance(activeAngles[index], activeTargets[index]) <= alignmentTolerance;
       ctx.strokeStyle = aligned
         ? "rgba(148, 255, 207, .96)"
         : ["rgba(94, 226, 205, .88)", "rgba(102, 184, 231, .83)", "rgba(227, 177, 115, .9)"][index];
@@ -879,12 +893,14 @@
   }
 
   function updateRingReadouts() {
-    const targets = levels[levelIndex].starTargets;
+    const activeAngles = ringAngles[selectedMechanism];
+    const targets = levels[levelIndex].starTargets[selectedMechanism];
     const modelSize = astrolabeModel.clientWidth;
+    const targetProgressCount = alignedMechanismCount();
     let totalSignal = 0;
     let aligned = 0;
     const starPoints = [];
-    ringAngles.forEach((angle, index) => {
+    activeAngles.forEach((angle, index) => {
       const displayedAngle = `${String(angle).padStart(3, "0")}°`;
       const targetAngle = targets[index];
       const difference = angleDistance(angle, targetAngle);
@@ -895,10 +911,12 @@
 
       document.querySelector(`[data-angle-value="${index}"]`).textContent = displayedAngle;
       document.querySelector(`[data-target-angle="${index}"]`).textContent = `${String(targetAngle).padStart(3, "0")}°`;
+      document.querySelector(`[data-star-name="${index}"]`).textContent = mechanisms[selectedMechanism].stars[index];
       document.querySelector(`[data-alignment-bar="${index}"]`).style.width = `${signal}%`;
       const ring = astrolabeModel.querySelector(`[data-ring="${index}"]`);
       const readout = document.querySelector(`[data-ring-select="${index}"]`);
       const star = astrolabeModel.querySelector(`[data-star="${index}"]`);
+      star.setAttribute("aria-label", `${mechanisms[selectedMechanism].stars[index]} target bearing`);
       ring.style.setProperty("--ring-angle", `${angle}deg`);
       ring.setAttribute("aria-valuenow", String(angle));
       ring.classList.toggle("aligned", isAligned);
@@ -915,17 +933,27 @@
         starPoints.push(`${x / modelSize * 100},${y / modelSize * 100}`);
       }
     });
-    if (starPoints.length === ringAngles.length) starTriangle.setAttribute("points", starPoints.join(" "));
+    if (starPoints.length === activeAngles.length) starTriangle.setAttribute("points", starPoints.join(" "));
     alignmentCount.textContent = `${aligned} / 3`;
-    alignmentStatus.textContent = aligned === ringAngles.length
-      ? "CONSTELLATION LOCKED"
-      : `SIGNAL STRENGTH // ${Math.round(totalSignal / ringAngles.length)}%`;
-    alignmentSummary.classList.toggle("locked", aligned === ringAngles.length);
-    triangulationOverlay.classList.toggle("triangulated", aligned === ringAngles.length);
+    alignmentStatus.textContent = aligned === activeAngles.length
+      ? `${mechanisms[selectedMechanism].name} LOCKED`
+      : `${mechanisms[selectedMechanism].name} // SIGNAL ${Math.round(totalSignal / activeAngles.length)}%`;
+    alignmentSummary.classList.toggle("locked", aligned === activeAngles.length);
+    triangulationOverlay.classList.toggle("triangulated", aligned === activeAngles.length);
+    targetProgress.textContent = `TARGETS ${targetProgressCount} / ${mechanisms.length}`;
+    targetProgress.classList.toggle("complete", targetProgressCount === mechanisms.length);
+    mechanisms.forEach((mechanism, mechanismIndex) => {
+      const count = alignedRingCount(mechanismIndex);
+      const tab = document.querySelector(`[data-mechanism-select="${mechanismIndex}"]`);
+      document.getElementById(`mechanism-progress-${mechanismIndex}`).textContent = `${count} / 3`;
+      tab.classList.toggle("aligned", count === ringAngles[mechanismIndex].length);
+      tab.classList.toggle("selected", mechanismIndex === selectedMechanism);
+      tab.setAttribute("aria-pressed", String(mechanismIndex === selectedMechanism));
+    });
   }
 
   function selectRing(index) {
-    selectedRing = (index + ringAngles.length) % ringAngles.length;
+    selectedRing = (index + ringAngles[selectedMechanism].length) % ringAngles[selectedMechanism].length;
     astrolabeModel.querySelectorAll(".altitude-ring").forEach((ring, ringIndex) => {
       ring.classList.toggle("selected", ringIndex === selectedRing);
     });
@@ -934,26 +962,36 @@
     });
   }
 
-  function rotateRing(index, amount) {
-    const targetAngle = levels[levelIndex].starTargets[index];
-    const previousDifference = angleDistance(ringAngles[index], targetAngle);
-    ringAngles[index] = (ringAngles[index] + Math.round(amount) % 360 + 360) % 360;
+  function selectMechanism(index) {
+    selectedMechanism = (index + mechanisms.length) % mechanisms.length;
+    astrolabeModel.classList.toggle("mechanism-secondary", selectedMechanism === 1);
+    draggingRing = null;
     updateRingReadouts();
-    const currentDifference = angleDistance(ringAngles[index], targetAngle);
+    selectRing(selectedRing);
+  }
+
+  function rotateRing(index, amount) {
+    const targetAngle = levels[levelIndex].starTargets[selectedMechanism][index];
+    const activeAngles = ringAngles[selectedMechanism];
+    const previousDifference = angleDistance(activeAngles[index], targetAngle);
+    activeAngles[index] = (activeAngles[index] + Math.round(amount) % 360 + 360) % 360;
+    updateRingReadouts();
+    const currentDifference = angleDistance(activeAngles[index], targetAngle);
     const improved = currentDifference < previousDifference;
+    const mechanismAligned = alignedRingCount(selectedMechanism) === activeAngles.length;
     document.querySelectorAll(".ring-readout").forEach((readout, ringIndex) => {
-      readout.classList.toggle("improving", ringIndex === index && improved && !ringsAligned());
+      readout.classList.toggle("improving", ringIndex === index && improved && !mechanismAligned);
     });
-    alignmentSummary.classList.toggle("improving", improved && !ringsAligned());
+    alignmentSummary.classList.toggle("improving", improved && !mechanismAligned);
     alignmentSummary.classList.toggle("drifting", !improved && currentDifference > previousDifference);
-    if (!ringsAligned()) {
+    if (!mechanismAligned) {
       alignmentStatus.textContent = improved
-        ? `SIGNAL GAIN // ${starNames[index]} CLOSER`
-        : `SIGNAL DRIFT // ${starNames[index]}`;
-    } else if (!alignmentRewarded) {
-      alignmentRewarded = true;
+        ? `SIGNAL GAIN // ${mechanisms[selectedMechanism].stars[index]} CLOSER`
+        : `SIGNAL DRIFT // ${mechanisms[selectedMechanism].stars[index]}`;
+    } else if (!alignmentRewarded[selectedMechanism]) {
+      alignmentRewarded[selectedMechanism] = true;
       score += 250;
-      showToast("CONSTELLATION LOCKED // +250");
+      showToast(`${mechanisms[selectedMechanism].name} TRIANGULATED // +250`);
     }
     updateHud();
     checkLevelVictory();
@@ -1085,6 +1123,9 @@
   document.querySelectorAll("[data-ring-select]").forEach((button) => {
     button.addEventListener("click", () => selectRing(Number(button.dataset.ringSelect)));
   });
+  document.querySelectorAll("[data-mechanism-select]").forEach((button) => {
+    button.addEventListener("click", () => selectMechanism(Number(button.dataset.mechanismSelect)));
+  });
   astrolabeModel.addEventListener("pointerdown", (event) => {
     const ring = event.target.closest(".altitude-ring");
     if (!ring || !astrolabeOpen) return;
@@ -1129,6 +1170,8 @@
         selectRing(selectedRing + (key === "q" ? -1 : 1));
       } else if (key === "1" || key === "2" || key === "3") {
         selectRing(Number(key) - 1);
+      } else if (key === "z" || key === "x") {
+        selectMechanism(selectedMechanism + (key === "z" ? -1 : 1));
       }
       return;
     }

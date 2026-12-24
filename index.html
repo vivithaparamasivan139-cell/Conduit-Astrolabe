@@ -73,8 +73,9 @@
               <div class="instruction-row"><kbd>B</kbd><span>select a block; move it with WASD or arrows</span></div>
               <div class="instruction-row"><span class="instruction-gem">↔</span><span>Drag opposite blocks together to bridge</span></div>
               <div class="instruction-row"><kbd>E</kbd><span>use nearby stations or pair selected blocks</span></div>
+              <div class="instruction-row"><kbd>Z / X</kbd><span>switch between independent star locks</span></div>
               <div class="instruction-row"><span class="instruction-gem">◇</span><span>Collect all 3 charge cells</span></div>
-              <div class="instruction-row"><span class="instruction-gem">✦</span><span>Align the rings to each star</span></div>
+              <div class="instruction-row"><span class="instruction-gem">✦</span><span>Triangulate both three-star bearing targets</span></div>
               <div class="instruction-row"><span class="instruction-gem">◎</span><span>Reach the gate after building a bridge</span></div>
               <div class="instruction-row"><span class="instruction-warning">!</span><span>Avoid roaming plasma arcs</span></div>
               <button class="back-button" type="button" data-back>← BACK TO MENU</button>
@@ -126,23 +127,31 @@
               <div class="model-crosshair"></div>
             </div>
             <div class="ring-console">
-              <div class="console-label">STARLOCK ALIGNMENT <span>DEG</span></div>
+              <div class="console-label">ASTROLABE MECHANISMS <span id="target-progress" aria-live="polite">TARGETS 0 / 2</span></div>
+              <div class="mechanism-tabs" role="group" aria-label="Select star-bearing mechanism">
+                <button class="mechanism-tab selected" type="button" data-mechanism-select="0" aria-pressed="true">
+                  <span class="mechanism-index">01</span><span class="mechanism-name">POLAR LOCK</span><strong id="mechanism-progress-0">0 / 3</strong>
+                </button>
+                <button class="mechanism-tab" type="button" data-mechanism-select="1" aria-pressed="false">
+                  <span class="mechanism-index">02</span><span class="mechanism-name">CYGNUS LOCK</span><strong id="mechanism-progress-1">0 / 3</strong>
+                </button>
+              </div>
               <div class="alignment-summary" id="alignment-summary">
                 <span id="alignment-status">SIGNAL STRENGTH // 0%</span><strong id="alignment-count">0 / 3</strong>
               </div>
               <button class="ring-readout selected" type="button" data-ring-select="0">
                 <span class="ring-index">01</span><span class="ring-name">MERIDIAN</span><strong data-angle-value="0">018°</strong>
-                <span class="ring-target">✦ POLAR <b data-target-angle="0">046°</b></span><span class="alignment-track"><i data-alignment-bar="0"></i></span>
+                <span class="ring-target">✦ <b data-star-name="0">POLAR</b> <b data-target-angle="0">046°</b></span><span class="alignment-track"><i data-alignment-bar="0"></i></span>
               </button>
               <button class="ring-readout" type="button" data-ring-select="1">
                 <span class="ring-index">02</span><span class="ring-name">INCLINATION</span><strong data-angle-value="1">132°</strong>
-                <span class="ring-target">✦ VEGA <b data-target-angle="1">173°</b></span><span class="alignment-track"><i data-alignment-bar="1"></i></span>
+                <span class="ring-target">✦ <b data-star-name="1">VEGA</b> <b data-target-angle="1">173°</b></span><span class="alignment-track"><i data-alignment-bar="1"></i></span>
               </button>
               <button class="ring-readout" type="button" data-ring-select="2">
                 <span class="ring-index">03</span><span class="ring-name">AZIMUTH</span><strong data-angle-value="2">294°</strong>
-                <span class="ring-target">✦ SIRIUS <b data-target-angle="2">318°</b></span><span class="alignment-track"><i data-alignment-bar="2"></i></span>
+                <span class="ring-target">✦ <b data-star-name="2">SIRIUS</b> <b data-target-angle="2">318°</b></span><span class="alignment-track"><i data-alignment-bar="2"></i></span>
               </button>
-              <div class="ring-instructions"><span>DRAG A RING</span><span><kbd>←</kbd> <kbd>→</kbd> ROTATE</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> SELECT</span></div>
+              <div class="ring-instructions"><span>DRAG A RING</span><span><kbd>←</kbd> <kbd>→</kbd> ROTATE</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> SELECT RING</span><span><kbd>Z</kbd> <kbd>X</kbd> SWITCH TARGET</span></div>
             </div>
           </div>
         </section>

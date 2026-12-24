@@ -38,15 +38,23 @@
   const height = canvas.height;
 
   const levels = [
-    { name: "NORTH ARRAY", tint: "#6ce3d0", starTargets: [46, 173, 318], cells: [[170, 170], [575, 500], [580, 170]], hazards: [{ x: 360, y: 290, min: 310, max: 660, speed: 76 }] },
-    { name: "ION GALLERY", tint: "#74c8ee", starTargets: [118, 251, 26], cells: [[180, 465], [575, 170], [740, 410]], hazards: [{ x: 470, y: 245, min: 330, max: 720, speed: 100 }, { x: 430, y: 390, min: 270, max: 650, speed: -83 }] },
-    { name: "HEART CONDUIT", tint: "#e5ba79", starTargets: [224, 72, 151], cells: [[160, 300], [580, 170], [575, 500]], hazards: [{ x: 430, y: 215, min: 300, max: 700, speed: 117 }, { x: 550, y: 385, min: 300, max: 710, speed: -104 }] }
+    { name: "NORTH ARRAY", tint: "#6ce3d0", starTargets: [46, 173, 318], cells: [[170, 170], [575, 500], [580, 170]], hazards: [{ x: 360, y: 290, min: 310, max: 660, speed: 76 }], astrolabe: [480, 340] },
+    { name: "ION GALLERY", tint: "#74c8ee", starTargets: [118, 251, 26], cells: [[180, 465], [575, 180], [850, 405]], hazards: [{ x: 470, y: 245, min: 330, max: 720, speed: 100 }, { x: 430, y: 390, min: 270, max: 650, speed: -83 }], stations: [[150, 170], [425, 350], [850, 170]], blockStarts: [{ x: 300, y: 205, polarity: 1 }, { x: 700, y: 390, polarity: -1 }], astrolabe: [480, 190] },
+    { name: "HEART CONDUIT", tint: "#e5ba79", starTargets: [224, 72, 151], cells: [[160, 300], [580, 170], [575, 500]], hazards: [{ x: 430, y: 215, min: 300, max: 700, speed: 117 }, { x: 550, y: 385, min: 300, max: 710, speed: -104 }], astrolabe: [480, 340] }
   ];
   const blockers = [
     { x: 198, y: 76, w: 118, h: 82 }, { x: 198, y: 442, w: 118, h: 82 },
     { x: 396, y: 76, w: 142, h: 62 }, { x: 396, y: 462, w: 142, h: 62 },
     { x: 646, y: 77, w: 106, h: 78 }, { x: 646, y: 445, w: 106, h: 78 }
   ];
+  const levelTwoMachinery = [
+    { x: 245, y: 82, w: 110, h: 62 }, { x: 510, y: 82, w: 130, h: 66 }, { x: 745, y: 82, w: 110, h: 62 },
+    { x: 220, y: 435, w: 120, h: 68 }, { x: 500, y: 435, w: 120, h: 68 }, { x: 725, y: 435, w: 120, h: 68 }
+  ];
+  const levelTwoTrenchBarriers = [
+    { x: 22, y: 264, w: 58, h: 72 }, { x: 160, y: 264, w: 620, h: 72 }, { x: 860, y: 264, w: 79, h: 72 }
+  ];
+  const levelTwoCollisionRects = [...levelTwoMachinery, ...levelTwoTrenchBarriers];
   const plasmaRoutes = [
     [[30, 200], [115, 200], [155, 240], [215, 240]],
     [[750, 240], [820, 240], [860, 200], [930, 200]],
@@ -54,6 +62,14 @@
     [[750, 360], [820, 360], [860, 400], [930, 400]],
     [[330, 42], [330, 165], [365, 200]],
     [[615, 400], [615, 435], [590, 458]]
+  ];
+  const levelTwoPlasmaRoutes = [
+    [[42, 68], [180, 68], [215, 106], [450, 106], [492, 149], [910, 149]],
+    [[42, 218], [185, 218], [222, 186], [455, 186], [500, 220], [910, 220]],
+    [[42, 382], [195, 382], [232, 418], [470, 418], [510, 377], [910, 377]],
+    [[42, 526], [190, 526], [225, 490], [465, 490], [510, 530], [910, 530]],
+    [[117, 244], [117, 285], [117, 315], [117, 355]],
+    [[820, 244], [820, 285], [820, 315], [820, 355]]
   ];
   const stationLocations = [[350, 185], [575, 445], [810, 185]];
   const plasmaBlockStarts = [
@@ -102,8 +118,8 @@
     const level = levels[levelIndex];
     ringAngles.splice(0, ringAngles.length, ...initialRingAngles);
     levelCells = level.cells.map(([x, y], index) => ({ x, y, phase: index * 1.8, collected: false }));
-    stations = stationLocations.map(([x, y], index) => ({ x, y, index, activated: false }));
-    plasmaBlocks = plasmaBlockStarts.map((block) => ({ ...block }));
+    stations = (level.stations || stationLocations).map(([x, y], index) => ({ x, y, index, activated: false }));
+    plasmaBlocks = (level.blockStarts || plasmaBlockStarts).map((block) => ({ ...block }));
     hazards = level.hazards.map((hazard, index) => ({ ...hazard, phase: index * 2 }));
     collected = 0;
     selectedBlock = -1;
@@ -180,12 +196,12 @@
       levelOptions.hidden = false;
       kicker.textContent = "MISSION SELECT // 3 SECTORS";
       title.innerHTML = "Choose your<br><span>drop zone.</span>";
-      copy.textContent = "Each sector holds three charge cells and a path to the astrolabe gate.";
+      copy.textContent = "Relay trenches shift with each sector. Pair the plasma blocks and triangulate three star bearings before dawn.";
     } else if (kind === "instructions") {
       instructionsPanel.hidden = false;
       kicker.textContent = "FIELD MANUAL // OPERATIVE 07";
       title.innerHTML = "Know the<br><span>current.</span>";
-      copy.textContent = "Restore each sector before your suit integrity runs out.";
+      copy.textContent = "Move the polarity blocks, open the astrolabe, and align each bearing before dawn.";
     } else if (kind === "exit") {
       exitPanel.hidden = false;
       kicker.textContent = "END OF TRANSMISSION";
@@ -285,6 +301,70 @@
     drawCornerMarks();
   }
 
+  function drawLevelTwoBackground() {
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, "#071522");
+    gradient.addColorStop(.48, "#0b1c2a");
+    gradient.addColorStop(1, "#101326");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = "rgba(23, 52, 70, .62)";
+    ctx.fillRect(30, 39, 900, 218);
+    ctx.fillStyle = "rgba(31, 37, 61, .68)";
+    ctx.fillRect(30, 343, 900, 218);
+    ctx.strokeStyle = "rgba(104, 170, 197, .11)";
+    ctx.lineWidth = 1;
+    for (let x = 40; x <= 920; x += 32) {
+      ctx.beginPath(); ctx.moveTo(x, 40); ctx.lineTo(x, 257); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, 343); ctx.lineTo(x, 560); ctx.stroke();
+    }
+    for (let y = 50; y <= 250; y += 32) {
+      ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(930, y); ctx.stroke();
+    }
+    for (let y = 352; y <= 550; y += 32) {
+      ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(930, y); ctx.stroke();
+    }
+
+    const trench = ctx.createLinearGradient(0, 260, 0, 340);
+    trench.addColorStop(0, "#0c2530");
+    trench.addColorStop(.5, "#030a12");
+    trench.addColorStop(1, "#111e34");
+    ctx.fillStyle = trench;
+    ctx.fillRect(21, 260, 918, 80);
+    for (let x = 30; x < 930; x += 24) {
+      ctx.fillStyle = x % 48 === 30 ? "rgba(85, 172, 190, .11)" : "rgba(50, 109, 133, .08)";
+      ctx.fillRect(x, 273, 12, 53);
+    }
+    ctx.shadowColor = "#48d8e2";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "rgba(91, 220, 223, .65)";
+    ctx.fillRect(22, 258, 916, 2);
+    ctx.fillStyle = "rgba(125, 139, 232, .64)";
+    ctx.fillRect(22, 340, 916, 2);
+    ctx.shadowBlur = 0;
+
+    drawCable([[42, 68], [180, 68], [215, 106], [450, 106], [492, 149], [910, 149]], "#3eafdf");
+    drawCable([[42, 218], [185, 218], [222, 186], [455, 186], [500, 220], [910, 220]], "#61d9c7");
+    drawCable([[42, 382], [195, 382], [232, 418], [470, 418], [510, 377], [910, 377]], "#bd7be0");
+    drawCable([[42, 526], [190, 526], [225, 490], [465, 490], [510, 530], [910, 530]], "#e39a6f");
+    drawCable([[117, 244], [117, 285], [117, 315], [117, 355]], "#77e3d4");
+    drawCable([[820, 244], [820, 285], [820, 315], [820, 355]], "#b990ff");
+
+    ctx.strokeStyle = "rgba(130, 185, 199, .44)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(21, 21, width - 42, height - 42);
+    ctx.strokeStyle = "rgba(125, 173, 202, .25)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(31, 31, width - 62, height - 62);
+    ctx.fillStyle = "rgba(144, 204, 218, .65)";
+    ctx.font = "8px monospace";
+    ctx.fillText("UPPER RELAY LANE // A", 45, 74);
+    ctx.fillStyle = "rgba(190, 159, 225, .65)";
+    ctx.fillText("LOWER RELAY LANE // B", 45, 544);
+    drawCornerMarks();
+  }
+
   function pointOnRoute(points, progress) {
     const segments = [];
     let totalLength = 0;
@@ -313,7 +393,8 @@
   function drawPlasma() {
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    plasmaRoutes.forEach((route, routeIndex) => {
+    const activeRoutes = levelIndex === 1 ? levelTwoPlasmaRoutes : plasmaRoutes;
+    activeRoutes.forEach((route, routeIndex) => {
       ctx.beginPath();
       ctx.moveTo(route[0][0], route[0][1]);
       route.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
@@ -369,7 +450,7 @@
     ctx.shadowColor = "rgba(49, 194, 193, .11)";
     ctx.shadowBlur = 12;
     roundRect(x, y, w, h, 5);
-    ctx.fillStyle = "#132b35";
+    ctx.fillStyle = levelIndex === 1 ? "#192a3b" : "#132b35";
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.strokeStyle = "rgba(118, 198, 196, .36)";
@@ -377,7 +458,7 @@
     roundRect(x, y, w, h, 5);
     ctx.stroke();
 
-    ctx.fillStyle = "#1c3a43";
+    ctx.fillStyle = levelIndex === 1 ? "#203c50" : "#1c3a43";
     roundRect(x + 9, y + 9, w - 18, h - 18, 3);
     ctx.fill();
     ctx.strokeStyle = "rgba(131, 215, 206, .15)";
@@ -389,13 +470,23 @@
       ctx.lineTo(x + w - 18, y + line * (h / 4));
       ctx.stroke();
     }
+    if (levelIndex === 1) {
+      ctx.save();
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.rotate(elapsed * (index % 2 === 0 ? .35 : -.28));
+      ctx.strokeStyle = "rgba(117, 215, 240, .34)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(0, 0, w * .28, h * .22, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, 0, w * .2, h * .31, Math.PI / 3, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     ctx.fillStyle = levels[levelIndex].tint;
     ctx.globalAlpha = .68 + Math.sin(elapsed * 2 + index) * .16;
     ctx.fillRect(x + 14, y + 13, 4, 4);
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#a9c7c7";
     ctx.font = "8px monospace";
-    ctx.fillText(`TX-${String(index + 1).padStart(2, "0")}`, x + 24, y + 19);
+    ctx.fillText(`${levelIndex === 1 ? "RELAY" : "TX"}-${String(index + 1).padStart(2, "0")}`, x + 24, y + 19);
     ctx.restore();
   }
 
@@ -422,8 +513,9 @@
   }
 
   function drawWorldAstrolabe() {
+    const [x, y] = levels[levelIndex].astrolabe;
     ctx.save();
-    ctx.translate(480, 340);
+    ctx.translate(x, y);
     ctx.shadowColor = "#64e8d0";
     ctx.shadowBlur = 12;
     [30, 23, 16].forEach((radius, index) => {
@@ -449,7 +541,7 @@
     ctx.fillStyle = "rgba(141, 222, 209, .68)";
     ctx.font = "7px monospace";
     ctx.textAlign = "center";
-    ctx.fillText("ASTROLABE", 480, 383);
+    ctx.fillText("ASTROLABE", x, y + 43);
     ctx.textAlign = "left";
   }
 
@@ -501,7 +593,7 @@
     ctx.fillStyle = active ? "rgba(152, 242, 219, .82)" : "rgba(194, 187, 157, .72)";
     ctx.font = "7px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`CTRL-0${station.index + 1}`, station.x, station.y + 32);
+    ctx.fillText(`${levelIndex === 1 ? "ASTRO" : "CTRL"}-0${station.index + 1}`, station.x, station.y + 32);
     ctx.textAlign = "left";
   }
 
@@ -621,9 +713,10 @@
   }
 
   function draw() {
-    drawBackground();
+    if (levelIndex === 1) drawLevelTwoBackground();
+    else drawBackground();
     drawPlasma();
-    blockers.forEach(drawEquipment);
+    (levelIndex === 1 ? levelTwoMachinery : blockers).forEach(drawEquipment);
     drawGate();
     drawWorldAstrolabe();
     stations.forEach(drawStation);
@@ -648,17 +741,19 @@
     if (!block || bridgeActive) return;
     const radius = 22;
     const nextX = Math.max(48, Math.min(912, block.x + dx));
-    if (!blockers.some((rect) => circleHitsRect(nextX, block.y, radius, rect))) block.x = nextX;
+    const collisionRects = levelIndex === 1 ? levelTwoCollisionRects : blockers;
+    if (!collisionRects.some((rect) => circleHitsRect(nextX, block.y, radius, rect))) block.x = nextX;
     const nextY = Math.max(48, Math.min(552, block.y + dy));
-    if (!blockers.some((rect) => circleHitsRect(block.x, nextY, radius, rect))) block.y = nextY;
+    if (!collisionRects.some((rect) => circleHitsRect(block.x, nextY, radius, rect))) block.y = nextY;
     tryActivateBridge(false);
   }
 
   function movePlayer(dx, dy) {
+    const collisionRects = levelIndex === 1 ? levelTwoCollisionRects : blockers;
     const nextX = Math.max(43, Math.min(917, player.x + dx));
-    if (!blockers.some((rect) => circleHitsRect(nextX, player.y, player.radius, rect))) player.x = nextX;
+    if (!collisionRects.some((rect) => circleHitsRect(nextX, player.y, player.radius, rect))) player.x = nextX;
     const nextY = Math.max(43, Math.min(557, player.y + dy));
-    if (!blockers.some((rect) => circleHitsRect(player.x, nextY, player.radius, rect))) player.y = nextY;
+    if (!collisionRects.some((rect) => circleHitsRect(player.x, nextY, player.radius, rect))) player.y = nextY;
   }
 
   function tryActivateBridge(notifyWhenApart) {
@@ -749,7 +844,8 @@
   }
 
   function isNearAstrolabe() {
-    return Math.hypot(player.x - 480, player.y - 340) < 58;
+    const [x, y] = levels[levelIndex].astrolabe;
+    return Math.hypot(player.x - x, player.y - y) < 58;
   }
 
   function updateInteractionPrompt() {
@@ -845,6 +941,9 @@
     updateRingReadouts();
     const currentDifference = angleDistance(ringAngles[index], targetAngle);
     const improved = currentDifference < previousDifference;
+    document.querySelectorAll(".ring-readout").forEach((readout, ringIndex) => {
+      readout.classList.toggle("improving", ringIndex === index && improved && !ringsAligned());
+    });
     alignmentSummary.classList.toggle("improving", improved && !ringsAligned());
     alignmentSummary.classList.toggle("drifting", !improved && currentDifference > previousDifference);
     if (!ringsAligned()) {

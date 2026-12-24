@@ -22,6 +22,8 @@
   const toast = document.getElementById("toast");
   const interactPrompt = document.getElementById("interact-prompt");
   const interactLabel = document.getElementById("interact-label");
+  const astrolabePanel = document.getElementById("astrolabe-panel");
+  const astrolabeModel = document.getElementById("astrolabe-model");
   const pauseIndicator = document.getElementById("pause-indicator");
   const width = canvas.width;
   const height = canvas.height;
@@ -45,6 +47,7 @@
     [[615, 400], [615, 435], [590, 458]]
   ];
   const stationLocations = [[350, 185], [575, 445], [810, 185]];
+  const ringAngles = [18, 132, 294];
   const keys = new Set();
   const player = { x: 94, y: 300, radius: 12, speed: 205, health: 3, invulnerable: 0 };
   let levelIndex = 0;
@@ -54,6 +57,10 @@
   let levelCells = [];
   let stations = [];
   let hazards = [];
+  let selectedRing = 0;
+  let draggingRing = null;
+  let lastPointerAngle = 0;
+  let astrolabeOpen = false;
   let previousTime = 0;
   let elapsed = 0;
   let toastTimer = 0;
@@ -334,6 +341,35 @@
     ctx.textAlign = "left";
   }
 
+  function drawWorldAstrolabe() {
+    ctx.save();
+    ctx.translate(480, 340);
+    ctx.shadowColor = "#64e8d0";
+    ctx.shadowBlur = 12;
+    [30, 23, 16].forEach((radius, index) => {
+      ctx.save();
+      ctx.rotate(ringAngles[index] * Math.PI / 180);
+      ctx.scale(1, .42 + index * .08);
+      ctx.strokeStyle = ["rgba(94, 226, 205, .88)", "rgba(102, 184, 231, .83)", "rgba(227, 177, 115, .9)"][index];
+      ctx.lineWidth = index === 0 ? 2 : 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect(radius - 2, -2, 4, 4);
+      ctx.restore();
+    });
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = "#b8fff0";
+    ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "rgba(141, 222, 209, .68)";
+    ctx.font = "7px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("ASTROLABE", 480, 383);
+    ctx.textAlign = "left";
+  }
+
   function drawCell(cell) {
     if (cell.collected) return;
     const bob = Math.sin(elapsed * 3 + cell.phase) * 4;
@@ -425,7 +461,7 @@
   function drawLabels() {
     ctx.fillStyle = "rgba(180, 214, 212, .55)";
     ctx.font = "9px monospace";
-    ctx.fillText(levels[levelIndex].name, 47, 54);
+    ctx.fillText(`TRAINING ROOM // ${levels[levelIndex].name}`, 47, 54);
     ctx.textAlign = "right";
     ctx.fillText(`GRID STABILITY  ${Math.max(14, 100 - levelIndex * 12 - (3 - player.health) * 8)}%`, 913, 54);
     ctx.textAlign = "left";
@@ -439,6 +475,7 @@
     drawPlasma();
     blockers.forEach(drawEquipment);
     drawGate();
+    drawWorldAstrolabe();
     stations.forEach(drawStation);
     levelCells.forEach(drawCell);
     hazards.forEach(drawHazard);
@@ -475,20 +512,81 @@
     return closest;
   }
 
+  function isNearAstrolabe() {
+    return Math.hypot(player.x - 480, player.y - 340) < 58;
+  }
+
   function updateInteractionPrompt() {
-    const station = state === "running" ? nearbyStation() : null;
+    if (state !== "running") {
+      interactPrompt.hidden = true;
+      return;
+    }
+    if (isNearAstrolabe()) {
+      interactPrompt.hidden = false;
+      interactLabel.textContent = "OPEN ASTROLABE CONSOLE";
+      return;
+    }
+    const station = nearbyStation();
     interactPrompt.hidden = !station;
     if (station) interactLabel.textContent = `SYNC CONTROL STATION 0${station.index + 1}`;
   }
 
   function interactWithStation() {
     if (state !== "running") return;
+    if (isNearAstrolabe()) {
+      openAstrolabe();
+      return;
+    }
     const station = nearbyStation();
     if (!station) return;
     station.activated = true;
     score += 150;
     updateHud();
     showToast(`CONTROL STATION 0${station.index + 1} // SYNCED +150`);
+    updateInteractionPrompt();
+  }
+
+  function updateRingReadouts() {
+    ringAngles.forEach((angle, index) => {
+      const displayedAngle = `${String(angle).padStart(3, "0")}°`;
+      document.querySelector(`[data-angle-value="${index}"]`).textContent = displayedAngle;
+      const ring = astrolabeModel.querySelector(`[data-ring="${index}"]`);
+      ring.style.setProperty("--ring-angle", `${angle}deg`);
+      ring.setAttribute("aria-valuenow", String(angle));
+    });
+  }
+
+  function selectRing(index) {
+    selectedRing = (index + ringAngles.length) % ringAngles.length;
+    astrolabeModel.querySelectorAll(".altitude-ring").forEach((ring, ringIndex) => {
+      ring.classList.toggle("selected", ringIndex === selectedRing);
+    });
+    document.querySelectorAll(".ring-readout").forEach((readout, ringIndex) => {
+      readout.classList.toggle("selected", ringIndex === selectedRing);
+    });
+  }
+
+  function rotateRing(index, amount) {
+    ringAngles[index] = (ringAngles[index] + Math.round(amount) % 360 + 360) % 360;
+    updateRingReadouts();
+  }
+
+  function openAstrolabe() {
+    if (state !== "running") return;
+    astrolabeOpen = true;
+    state = "astrolabe";
+    interactPrompt.hidden = true;
+    astrolabePanel.hidden = false;
+    updateRingReadouts();
+    selectRing(selectedRing);
+  }
+
+  function closeAstrolabe() {
+    if (!astrolabeOpen) return;
+    astrolabeOpen = false;
+    astrolabePanel.hidden = true;
+    state = "running";
+    keys.clear();
     updateInteractionPrompt();
   }
 
@@ -574,10 +672,54 @@
   document.querySelectorAll("[data-back]").forEach((button) => {
     button.addEventListener("click", () => showScreen("menu"));
   });
+  document.getElementById("astrolabe-close").addEventListener("click", closeAstrolabe);
+  document.querySelectorAll("[data-ring-select]").forEach((button) => {
+    button.addEventListener("click", () => selectRing(Number(button.dataset.ringSelect)));
+  });
+  astrolabeModel.addEventListener("pointerdown", (event) => {
+    const ring = event.target.closest(".altitude-ring");
+    if (!ring || !astrolabeOpen) return;
+    draggingRing = Number(ring.dataset.ring);
+    selectRing(draggingRing);
+    const bounds = astrolabeModel.getBoundingClientRect();
+    lastPointerAngle = Math.atan2(event.clientY - (bounds.top + bounds.height / 2), event.clientX - (bounds.left + bounds.width / 2)) * 180 / Math.PI;
+    ring.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  astrolabeModel.addEventListener("pointermove", (event) => {
+    if (draggingRing === null) return;
+    const bounds = astrolabeModel.getBoundingClientRect();
+    const angle = Math.atan2(event.clientY - (bounds.top + bounds.height / 2), event.clientX - (bounds.left + bounds.width / 2)) * 180 / Math.PI;
+    let difference = angle - lastPointerAngle;
+    if (difference > 180) difference -= 360;
+    if (difference < -180) difference += 360;
+    rotateRing(draggingRing, difference);
+    lastPointerAngle = angle;
+  });
+  window.addEventListener("pointerup", () => { draggingRing = null; });
+  window.addEventListener("pointercancel", () => { draggingRing = null; });
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
+    if (astrolabeOpen) {
+      if (key === "Escape") {
+        closeAstrolabe();
+      } else if (key === "ArrowLeft" || key === "a") {
+        rotateRing(selectedRing, -2);
+      } else if (key === "ArrowRight" || key === "d") {
+        rotateRing(selectedRing, 2);
+      } else if (key === "ArrowUp" || key === "w") {
+        rotateRing(selectedRing, 10);
+      } else if (key === "ArrowDown" || key === "s") {
+        rotateRing(selectedRing, -10);
+      } else if (key === "q" || key === "e") {
+        selectRing(selectedRing + (key === "q" ? -1 : 1));
+      } else if (key === "1" || key === "2" || key === "3") {
+        selectRing(Number(key) - 1);
+      }
+      return;
+    }
     if (key === "e" && !event.repeat) {
       interactWithStation();
       return;
@@ -607,5 +749,7 @@
   resizeCanvas();
   setupLevel();
   showScreen("menu");
+  updateRingReadouts();
+  selectRing(0);
   requestAnimationFrame(frame);
 })();

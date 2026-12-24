@@ -90,6 +90,37 @@
         <div class="toast" id="toast" aria-live="polite"></div>
         <div class="interact-prompt" id="interact-prompt" hidden><kbd>E</kbd><span id="interact-label">ACTIVATE CONTROL STATION</span></div>
         <div class="pause-indicator" id="pause-indicator" hidden>PAUSED <span>·</span> PRESS ESC TO RESUME</div>
+        <section class="astrolabe-panel" id="astrolabe-panel" aria-label="Astrolabe ring controls" hidden>
+          <header class="astrolabe-header">
+            <div>
+              <div class="screen-kicker">PLASMA CONDUIT // MANUAL ALIGNMENT</div>
+              <h2>ASTROLABE <span>CONTROL</span></h2>
+            </div>
+            <button class="console-close" id="astrolabe-close" type="button">CLOSE <kbd>ESC</kbd></button>
+          </header>
+          <div class="astrolabe-layout">
+            <div class="astrolabe-model" id="astrolabe-model" aria-label="Drag a ring to rotate it">
+              <div class="altitude-ring ring-outer" data-ring="0" role="slider" tabindex="0" aria-label="Meridian ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="18"><span></span></div>
+              <div class="altitude-ring ring-middle" data-ring="1" role="slider" tabindex="0" aria-label="Inclination ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="132"><span></span></div>
+              <div class="altitude-ring ring-inner" data-ring="2" role="slider" tabindex="0" aria-label="Azimuth ring angle" aria-valuemin="0" aria-valuemax="359" aria-valuenow="294"><span></span></div>
+              <div class="plasma-core"><span>CA</span></div>
+              <div class="model-crosshair"></div>
+            </div>
+            <div class="ring-console">
+              <div class="console-label">ALTITUDE RING ANGLES <span>DEG</span></div>
+              <button class="ring-readout selected" type="button" data-ring-select="0">
+                <span class="ring-index">01</span><span class="ring-name">MERIDIAN</span><strong data-angle-value="0">018°</strong>
+              </button>
+              <button class="ring-readout" type="button" data-ring-select="1">
+                <span class="ring-index">02</span><span class="ring-name">INCLINATION</span><strong data-angle-value="1">132°</strong>
+              </button>
+              <button class="ring-readout" type="button" data-ring-select="2">
+                <span class="ring-index">03</span><span class="ring-name">AZIMUTH</span><strong data-angle-value="2">294°</strong>
+              </button>
+              <div class="ring-instructions"><span>DRAG A RING</span><span><kbd>←</kbd> <kbd>→</kbd> ROTATE</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> SELECT</span></div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <footer class="game-footer">

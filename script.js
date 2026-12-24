@@ -874,6 +874,44 @@
     return dx * dx + dy * dy < radius * radius;
   }
 
+  function circleHitsCircle(firstX, firstY, firstRadius, secondX, secondY, secondRadius) {
+    return Math.hypot(firstX - secondX, firstY - secondY) < firstRadius + secondRadius;
+  }
+
+  function getPlayerCollisionRects() {
+    const equipmentRects = levelIndex === 1 ? [...levelTwoCollisionRects, ...relayLaneObstacles] : [...blockers, ...relayLaneObstacles];
+    const openGapRects = equipmentRects.filter((rect) => {
+      if (!relayLanes.length) return true;
+      return !relayLanes.some((lane) => lane.bridgeActive
+        && rect.y >= lane.y - 40
+        && rect.y <= lane.y + 40
+        && rect.x >= lane.gapStart - 40
+        && rect.x <= lane.gapEnd + 40);
+    });
+    const surgeRects = electricalSurges
+      .filter((zone) => getSurgeState(zone) === "active")
+      .map((zone) => ({ x: zone.x, y: zone.y, w: zone.w, h: zone.h }));
+    const stationRects = stations.map((station) => ({ x: station.x - 24, y: station.y - 24, w: 48, h: 48 }));
+    const [astrolabeX, astrolabeY] = levels[levelIndex].astrolabe;
+    const environmentRects = [
+      ...stationRects,
+      { x: astrolabeX - 28, y: astrolabeY - 28, w: 56, h: 56 },
+      { x: 842, y: 266, w: 68, h: 68 }
+    ];
+    return [...openGapRects, ...surgeRects, ...environmentRects];
+  }
+
+  function getBridgePlatformRects() {
+    return relayLanes
+      .filter((lane) => lane.bridgeActive)
+      .map((lane) => ({ x: lane.gapStart - 18, y: lane.y - 9, w: lane.gapEnd - lane.gapStart + 36, h: 18, bridgePlatform: true }));
+  }
+
+  function pointHitsPlasmaBlock(x, y, radius, ignoredIndex = -1) {
+    return plasmaBlocks.some((block, index) => index !== ignoredIndex
+      && circleHitsCircle(x, y, radius, block.x, block.y, 18));
+  }
+
   function movePlasmaBlock(index, dx, dy) {
     const block = plasmaBlocks[index];
     if (!block || bridgeActive) return;
@@ -881,19 +919,27 @@
     if (lane?.bridgeActive) return;
     const radius = 22;
     const nextX = Math.max(48, Math.min(912, block.x + dx));
-    const collisionRects = levelIndex === 1 ? [...levelTwoCollisionRects, ...relayLaneObstacles] : [...blockers, ...relayLaneObstacles];
-    if (!collisionRects.some((rect) => circleHitsRect(nextX, block.y, radius, rect))) block.x = nextX;
+    const collisionRects = getPlayerCollisionRects();
+    const hitsPlayerX = circleHitsCircle(nextX, block.y, radius, player.x, player.y, player.radius);
+    if (!hitsPlayerX && !collisionRects.some((rect) => circleHitsRect(nextX, block.y, radius, rect))
+      && !pointHitsPlasmaBlock(nextX, block.y, radius, index)) block.x = nextX;
     const nextY = Math.max(48, Math.min(552, block.y + dy));
-    if (!collisionRects.some((rect) => circleHitsRect(block.x, nextY, radius, rect))) block.y = nextY;
+    const hitsPlayerY = circleHitsCircle(block.x, nextY, radius, player.x, player.y, player.radius);
+    if (!hitsPlayerY && !collisionRects.some((rect) => circleHitsRect(block.x, nextY, radius, rect))
+      && !pointHitsPlasmaBlock(block.x, nextY, radius, index)) block.y = nextY;
     tryActivateBridge(false);
   }
 
   function movePlayer(dx, dy) {
-    const collisionRects = levelIndex === 1 ? [...levelTwoCollisionRects, ...relayLaneObstacles] : [...blockers, ...relayLaneObstacles];
+    const collisionRects = getPlayerCollisionRects();
+    const bridgePlatforms = getBridgePlatformRects();
     const nextX = Math.max(43, Math.min(917, player.x + dx));
-    if (!collisionRects.some((rect) => circleHitsRect(nextX, player.y, player.radius, rect))) player.x = nextX;
+    const hitsPlasmaX = pointHitsPlasmaBlock(nextX, player.y, player.radius);
+    if (!collisionRects.some((rect) => circleHitsRect(nextX, player.y, player.radius, rect)) && !hitsPlasmaX) player.x = nextX;
     const nextY = Math.max(43, Math.min(557, player.y + dy));
-    if (!collisionRects.some((rect) => circleHitsRect(player.x, nextY, player.radius, rect))) player.y = nextY;
+    const hitsPlasmaY = pointHitsPlasmaBlock(player.x, nextY, player.radius);
+    const blockedByPlasma = hitsPlasmaY && !bridgePlatforms.some((platform) => circleHitsRect(player.x, nextY, player.radius, platform));
+    if (!collisionRects.some((rect) => circleHitsRect(player.x, nextY, player.radius, rect)) && !blockedByPlasma) player.y = nextY;
   }
 
   function tryActivateBridge(notifyWhenApart) {
